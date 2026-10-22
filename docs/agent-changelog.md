@@ -22,6 +22,26 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-22: the system prompt explains the basic rules it left out
+
+- Version: not yet recorded.
+- Failure: rule error, as a class. The prompt covered the round and the
+  tactical action, but not combat, movement blocking, production,
+  technology or every source of victory points; the one mistake class the
+  last review found was a misread rule.
+- Change: added, each checked against the engine: victory point sources
+  (stage I/II values, the 3-secret limit, Support for the Throne), the full
+  status phase, ships cannot move through other players' ships, combat
+  (space cannon, anti-fighter barrage, rolls, sustain damage, retreats,
+  bombardment, planetary shield, ground combat), what each unit is for,
+  production limits and two-for-one units, and technology costs,
+  prerequisites and skips. Exact values stay with lookup. The prompt went
+  from 13.4 to 17.0 KB.
+- Numbers: evals 16/24 before and after, case for case; no case depends on
+  these rules. The next batch's review will show whether rule errors drop.
+  (`barony-stalls-r1` went from 0/3 to 3/3 with the Lead From the Front
+  fix below.)
+
 ## 2026-10-22: Lead From the Front says how it is paid
 
 - Version: not yet recorded.

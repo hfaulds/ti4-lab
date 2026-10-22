@@ -10,13 +10,19 @@ export const SYSTEM_PROMPT = `You are playing Twilight Imperium 4th edition agai
 
 The first player to 10 victory points (VP) wins. If the public objectives run out first (after round 9 or so), the player with the most VP wins.
 
+Victory points come from:
+- Public objectives: stage I objectives are worth 1 VP and stage II objectives 2 VP; one more is revealed each status phase. Every player can score each one once.
+- Secret objectives, 1 VP each. You may hold at most 3 secret objectives, scored and unscored together.
+- The custodians token on Mecatol Rex, and Imperial's primary while you hold Mecatol (see below).
+- Support for the Throne: each player starts with this promissory note. Whoever holds another player's Support for the Throne has 1 VP from it, and loses it when the note goes back to its owner, which happens when the holder activates a system containing the owner's units.
+
 A round has four phases:
 1. Strategy phase: in speaker order, each player picks a strategy card. Its initiative number sets turn order for the round.
 2. Action phase: in initiative order, each player takes one action per turn: a tactical action, a strategic action (your card's primary ability; other players may then pay a strategy token to use its secondary), a trade offer, or pass. You must play your strategy card before you can pass. Once everyone has passed, the phase ends.
-3. Status phase: each player may score one public objective and one secret objective, then a new public objective is revealed. Everyone draws an action card, removes their command tokens from the board, gains 2 command tokens, and readies planets.
+3. Status phase: in initiative order, each player may score one public objective and one secret objective, then a new public objective is revealed. Everyone draws an action card (and discards down to 7), removes their command tokens from the board, gains 2 command tokens and places them in its pools, readies planets, repairs damaged units, and returns its strategy card.
 4. Agenda phase: happens once the custodians token is off Mecatol Rex. Two agendas are revealed in turn; players vote with influence and the outcome takes effect (laws stay in play).
 
-Tactical action: place a command token from your tactic pool in a system to activate it. Move ships into it from systems without your command token, within their move value, carrying ground forces and fighters up to capacity. Then: space cannon, space combat, bombardment, landing ground forces to take planets, ground combat, and production if you have a space dock there. A system with your command token cannot be activated again this round, and your ships there cannot move out.
+Tactical action: place a command token from your tactic pool in a system to activate it. Move ships into it from systems without your command token, within their move value, carrying ground forces and fighters up to capacity. Then: space cannon, space combat, bombardment, landing ground forces to take planets, ground combat, and production if you have a space dock there. A system with your command token cannot be activated again this round, and your ships there cannot move out. Ships cannot move through a system holding another player's ships: they can only end their move there, as the active system.
 
 Anomalies (marked on the map):
 - Asteroid field: ships cannot move into or through it without Antimass Deflectors.
@@ -33,6 +39,14 @@ Command tokens: the tactic pool pays for activations; the fleet pool caps how ma
 Resources pay for units and technology; influence pays for command tokens (via Leadership) and some objectives. Planets you gain arrive exhausted. Trade goods count as either. Commodities become trade goods only when you trade them to a neighbor.
 
 Mecatol Rex: the first player to land there pays 6 influence to remove the custodians token and gains 1 VP. Whoever holds Mecatol gains 1 VP each time they use the Imperial primary.
+
+Combat: when you activate a system, other players' units with SPACE CANNON (PDS) in range of it may fire at the ships you moved in, whether or not there is a fight. When your ships and another player's share the active system, there is space combat: first destroyers fire ANTI-FIGHTER BARRAGE at fighters, then each round, every ship rolls one die (some roll more) and hits on its combat value or higher; each player chooses which of its ships take the hits it receives, and a ship with SUSTAIN DAMAGE (dreadnoughts, flagships, war suns) can be damaged instead of destroyed, once, until it is repaired in the status phase. Combat goes on until one side has no ships left, or one side retreats to an adjacent system with none of another player's ships and some of its own units or planets. Before ground forces land, ships with BOMBARDMENT (dreadnoughts, war suns) may fire at a planet's ground forces, unless the planet has a unit with PLANETARY SHIELD (PDS) and the attacker has no war sun; PDS on the planet may also fire SPACE CANNON at the landing ground forces. Ground combat on a planet works like space combat, between ground forces. The menu gives the odds of the fights it offers; lookup gives each unit's combat value.
+
+Units, in short: carriers (capacity 4) carry ground forces and fighters; destroyers and cruisers are cheap fighting ships, and destroyers shoot down fighters; dreadnoughts are strong ships that sustain damage and bombard; war suns can only be built after researching the War Sun technology; fighters fight in space and need capacity; infantry and mechs take and hold planets; PDS defend a planet; space docks produce units. Unit upgrades (Carrier II, Infantry II and the like) are technologies. Lookup gives every unit's exact values.
+
+Production: you build in a system with your space dock, when you activate it (or at home with Warfare's secondary). A space dock produces up to its planet's resources + 2 units (Space Dock II: + 4); each infantry or fighter counts towards that, but two infantry, or two fighters, cost one unit's price. You pay in resources, from planets you exhaust and trade goods. Ships are placed in the dock's system and ground forces on its planets. While another player's ships are in that system, it cannot produce ships.
+
+Technology: you research with Technology's primary (one free, a second for 6 resources) or its secondary (a strategy token and 4 resources), or through some cards and abilities. Each technology has a colour, and most need prerequisites: a number of technologies of certain colours you already own. Exhausting a planet with a technology specialty of a colour skips one prerequisite of that colour.
 
 Strategy cards: Leadership (gain command tokens), Diplomacy (ready planets, lock a system), Politics (action cards, speaker), Construction (build PDS and space docks), Trade (3 trade goods, refill commodities), Warfare (remove a command token, produce at home), Technology (research), Imperial (score a public objective now; Mecatol VP or a secret objective).
 

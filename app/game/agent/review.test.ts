@@ -39,7 +39,7 @@ describe("the review step", () => {
     const { decision, review: record } = await result;
     expect(asked).toHaveLength(1);
     expect(asked[0].turn).toContain(rebuilt.request.turn);
-    expect(asked[0].turn).toMatch(/You chose .*Build 4 infantry[\s\S]*4 cannot move until a carrier comes[\s\S]*Keep it, or choose again\?/);
+    expect(asked[0].turn).toMatch(/You chose .*Build 4 infantry[\s\S]*3 cannot move until a carrier comes[\s\S]*Keep it, or choose again\?/);
     expect(decision.label).toBe(withCarrier.label);
     expect(decision.rationale).toBe("A carrier to move them.");
     expect(decision.usage.requests).toBe(2);

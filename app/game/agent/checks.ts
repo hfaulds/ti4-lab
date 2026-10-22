@@ -53,7 +53,7 @@ export type Check = {
 export type Finding = { check: CheckId; warning: string };
 
 /** Bumped when a check changes, since checks change how the agent plays. */
-export const CHECKS_VERSION = 2;
+export const CHECKS_VERSION = 3;
 
 /** Ground forces left without a ride before a build counts as stranding them. */
 const STRANDED_MIN = 2;
@@ -81,20 +81,59 @@ const builtOf = (units: ProductionOrder[], type: UnitType) =>
   units.filter((u) => u.type === type).reduce((n, u) => n + u.count, 0);
 
 /**
- * A build whose new ground forces the ships there cannot carry, so they sit
- * where they were built until a carrier comes; or a carrier built where
- * there is nothing for it to carry.
+ * Spare room for ground forces on the seat's ships in other systems that
+ * could reach `key` with one move next round. Command tokens are ignored:
+ * they come off the board in the status phase.
+ */
+function roomNearby(state: GameState, seat: PlayerId, key: SystemKey) {
+  const rules = moveRulesFor(state, seat, key);
+  let room = 0;
+  for (const origin of Object.values(state.systems)) {
+    if (origin.key === key) continue;
+    const carriers = Object.keys(origin.space[seat] ?? {}).filter(
+      (t) => (origin.space[seat]![t as UnitType]?.count ?? 0) > 0 && (unitOf(state, seat, t as UnitType)?.capacity ?? 0) > 0,
+    );
+    const reaches = carriers.some((t) => {
+      const move = unitOf(state, seat, t as UnitType)?.move ?? 0;
+      return move > 0 && !!findRoute(state, origin.key, move + moveBonus(state, seat, origin.key), rules);
+    });
+    if (!reaches) continue;
+    const lift = liftAfter(state, seat, origin.key, []);
+    room += Math.max(0, lift.room - lift.aboard);
+  }
+  return room;
+}
+
+/** The seat's planets in `key` with no ground forces, which new ground forces would garrison. */
+const ungarrisoned = (state: GameState, seat: PlayerId, key: SystemKey) =>
+  state.systems[key].planets.filter(
+    (p) => state.planets[p].controller === seat && totalUnits(state.planets[p].units[seat], isGroundForce) === 0,
+  ).length;
+
+/**
+ * A build whose new ground forces nothing can carry: not the ships there,
+ * nor ships that could come for them next round, and more than would
+ * garrison the seat's empty planets there. Or a carrier built where there
+ * is nothing for it to carry.
  */
 function strandedGroundForces(state: GameState, seat: PlayerId, action: GameAction) {
   const order = production(state, seat, action);
   if (!order) return undefined;
   const lift = liftAfter(state, seat, order.key, order.units);
   const free = Math.max(0, lift.room - lift.aboard);
-  const stranded = lift.built - free;
   const where = systemLabel(state, order.key);
-  if (lift.built > 0 && stranded >= STRANDED_MIN) {
-    return `Your build adds ${plural(lift.built, "ground force")} in ${where}, but your ships there would have room for ` +
-      `${free} more, so ${stranded} cannot move until a carrier comes for them.`;
+  if (lift.built > 0 && lift.built - free >= STRANDED_MIN) {
+    const nearby = roomNearby(state, seat, order.key);
+    const garrison = ungarrisoned(state, seat, order.key);
+    const stranded = lift.built - free - nearby - garrison;
+    if (stranded >= STRANDED_MIN) {
+      const also = [
+        nearby ? `ships that could come next round have room for ${nearby}` : "no ship of yours could come for them next round",
+        ...(garrison ? [`${garrison} would garrison your empty planets there`] : []),
+      ];
+      return `Your build adds ${plural(lift.built, "ground force")} in ${where}, but your ships there would have room for ` +
+        `${free} more and ${also.join(", and ")}, so ${stranded} cannot move until a carrier comes for them.`;
+    }
   }
   const carriers = builtOf(order.units, "carrier");
   if (carriers > 0 && lift.ground === 0) {

@@ -77,7 +77,7 @@ Building at home: activating your home system to produce places a command token 
 
 Every player can score each public objective once; another player scoring it first does not stop you.
 
-Spend objectives (for example "spend 8 resources" or "spend 5 trade goods") are paid in the status phase from ready planets and trade goods. Exhausting a planet for anything (Leadership, production, a secondary) spends both its resources and its influence for the round; the objectives section shows what you could pay now.
+Spend objectives (for example "spend 8 resources" or "spend 5 trade goods") are paid in the status phase from ready planets and trade goods. Exhausting a planet for anything (Leadership, production, a secondary) spends both its resources and its influence for the round; the objectives section shows what you could pay now. Token objectives (Lead From the Front: spend 3 tokens from your tactic and/or strategy pools) are paid the same way, in the status phase, from the tokens still in your pools: the tokens you placed on the board during the round do not count, and each activation lowers the pools you would pay from.
 
 Threats: the "Your forces" section lists which other players' ships could reach each of your systems with one move.
 

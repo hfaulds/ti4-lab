@@ -236,9 +236,14 @@ function objectiveLine(state: GameState, seat: PlayerId, id: string, scoredBy?: 
 /**
  * What the seat could pay towards a spend objective right now, from ready
  * planets and trade goods, since exhausting a planet for anything else
- * before the status phase takes it out of the total.
+ * before the status phase takes it out of the total; and for a token
+ * objective, the tokens in its pools, since every activation takes one.
  */
-function spendable(state: GameState, seat: PlayerId, cost: { resources?: number; influence?: number; tradeGoods?: number }) {
+function spendable(
+  state: GameState,
+  seat: PlayerId,
+  cost: { resources?: number; influence?: number; tradeGoods?: number; tokens?: number },
+) {
   const ready = Object.values(state.planets).filter((p) => p.controller === seat && !p.exhausted);
   const tradeGoods = state.players[seat].tradeGoods;
   const parts: string[] = [];
@@ -255,9 +260,16 @@ function spendable(state: GameState, seat: PlayerId, cost: { resources?: number;
     );
   }
   if (cost.tradeGoods) parts.push(`${tradeGoods} of ${cost.tradeGoods} trade goods`);
-  return parts.length
+  const goods = parts.length
     ? `. Ready now: ${parts.join("; ")}. Paid in the status phase, so exhausting these planets or spending trade goods first lowers it`
     : "";
+  if (!cost.tokens) return goods;
+  const { tactic, strategy } = state.players[seat].pools;
+  return (
+    `${goods}. In your pools now: ${tactic} tactic + ${strategy} strategy = ${tactic + strategy} of ${cost.tokens} tokens. ` +
+    "Paid in the status phase from the tokens still in your pools: tokens placed on the board this round do not count " +
+    "towards it, and every activation (a stall too) or secondary takes one from your pools"
+  );
 }
 
 /**

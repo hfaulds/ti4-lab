@@ -22,6 +22,38 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-22: Lead From the Front says how it is paid
+
+- Version: not yet recorded.
+- Failure: rule error. The Opus review of `games/batch-haiku-r3` found 5 of
+  its 6 mistakes were one misreading: agents stalled or spent tokens on
+  moves believing tokens placed on the board count towards Lead From the
+  Front (seed 2, moves 110, 113, 116, 212, 296), and kept stalls the
+  early-stall check warned about. The objective line said only "costs 3
+  tokens".
+- Change: the objective line gives the tokens in the seat's pools and says
+  the objective is paid from them in the status phase, that tokens on the
+  board do not count, and that each activation lowers the pools; the system
+  prompt says the same once. New cases
+  `xxcha-stall-burns-lead-from-front-token-r1`,
+  `creuss-stalls-for-lead-from-front-r1`, `creuss-misreads-lead-from-front-r3`.
+- Numbers: on those 3 cases (x3, Haiku, with review), 3/9 before and 9/9
+  after.
+
+## 2026-10-22: stranded-ground-forces counts rides next round and garrisons
+
+- Version: checks version 3.
+- Failure: the check, found too strict by the Opus review in 4 of 4
+  firings in `games/batch-haiku-r3`: infantry built at home as a garrison,
+  or with a carrier one system away to collect them next round.
+- Change: spare room on the seat's ships that could reach the system next
+  round counts as a ride, and ground forces for the seat's planets there
+  with none count as their garrison.
+- Numbers: the 4 builds no longer fire; `creuss-strands-infantry-r2` still
+  does (3 stranded, not 4). `nekro-strands-infantry-r4` no longer does: its
+  carrier at Saudor, one system away, has room for 4 of the 6. That case
+  was removed, since any choice now passes it.
+
 ## 2026-10-22: the agent is never replaced by the bot
 
 - Version: not yet recorded; the next batch's logs will have it.

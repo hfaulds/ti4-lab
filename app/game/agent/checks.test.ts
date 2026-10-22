@@ -57,7 +57,30 @@ describe("stranded ground forces", () => {
     const state = structuredClone(base);
     state.systems[home].space[seat] = {};
     const [warning] = fired(state, seat, build([{ type: "infantry", count: 4 }]), "stranded-ground-forces");
-    expect(warning).toMatch(/adds 4 ground forces .* room for 0 more, so 4 cannot move/);
+    expect(warning).toMatch(
+      /adds 4 ground forces .* room for 0 more and no ship of yours could come for them next round, so 4 cannot move/,
+    );
+  });
+
+  test("count ships that could come next round, and new garrisons for empty planets", () => {
+    const state = structuredClone(base);
+    state.systems[home].space[seat] = {};
+    // A carrier one system away, with a command token on it, still comes next round.
+    const adjacent = adjacentSystems(state, home).find((k) => state.systems[k]?.onBoard)!;
+    state.systems[adjacent].space[seat] = { carrier: { count: 1, damaged: 0 } };
+    state.systems[adjacent].commandTokens = [seat];
+    expect(fired(state, seat, build([{ type: "infantry", count: 4 }]), "stranded-ground-forces")).toEqual([]);
+    const [six] = fired(state, seat, build([{ type: "infantry", count: 6 }]), "stranded-ground-forces");
+    expect(six).toMatch(/ships that could come next round have room for 4, so 2 cannot move/);
+    // Without the carrier, infantry for a planet with none are its garrison.
+    state.systems[adjacent].space[seat] = {};
+    for (const p of state.systems[home].planets) {
+      const units = state.planets[p].units[seat];
+      if (units) state.planets[p].units[seat] = { ...units, infantry: undefined, mech: undefined };
+    }
+    const empty = state.systems[home].planets.length;
+    const [garrisoned] = fired(state, seat, build([{ type: "infantry", count: empty + 2 }]), "stranded-ground-forces");
+    expect(garrisoned).toMatch(new RegExp(`${empty} would garrison your empty planets there, so 2 cannot move`));
   });
 
   test("do not fire when a carrier there has room, or for one infantry too many", () => {
@@ -86,11 +109,11 @@ describe("stranded ground forces", () => {
 
   test("fire on the logged builds that stranded infantry", () => {
     const creuss = fixture("2026-10-21T15-16-16-185Z-seed5-p0.json.gz", 223, 0);
-    expect(fired(creuss.state, 0, creuss.played.action, "stranded-ground-forces")[0]).toMatch(/4 cannot move/);
+    // One of the four garrisons Creuss's empty planet; no ship could come for the rest.
+    expect(fired(creuss.state, 0, creuss.played.action, "stranded-ground-forces")[0]).toMatch(/1 would garrison .* 3 cannot move/);
+    // Nekro's 6 infantry have room for 1 aboard and 4 on the carrier one system away at Saudor.
     const nekro = fixture("2026-10-21T21-07-44-470Z-seed2-all.json.gz", 468, 3);
-    expect(fired(nekro.state, 3, nekro.played.action, "stranded-ground-forces")[0]).toMatch(/adds 6 ground forces/);
-    // The bot's own build there, 2 infantry, does not.
-    expect(fired(nekro.state, 3, nekro.menu[0].action, "stranded-ground-forces")).toEqual([]);
+    expect(fired(nekro.state, 3, nekro.played.action, "stranded-ground-forces")).toEqual([]);
   });
 });
 

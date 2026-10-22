@@ -438,6 +438,15 @@ These are for steering, not proof; a batch of 20 games is noisy.
    - Not yet: bots do not propose deals of their own beyond the standard
      refresh, or read messages; text-only deals are recorded but not
      checked, and a bot declines them.
+   - Next: when keeping your word is worth it. Agents need a way to weigh
+     a deal's value against its cost, and against what breaking it does
+     to their reputation (later deals refused, refreshes withheld),
+     instead of the bots' fixed 2-trade-good rule. That covers the deals
+     competitive tables make: points swapping (Support for the Throne),
+     "X-1" agreements to stay at least a point behind the leader, and when
+     a late-game win is worth breaking a truce. Play these with every seat
+     an agent (`scripts/agent-batch.ts`), so both sides of each deal are
+     models.
 8. **Drafting.** An agent that drafts like a competitive player: in a
    Milty draft it picks a faction, a slice and a speaker position in turn,
    weighing each faction against the slices left (does the slice suit

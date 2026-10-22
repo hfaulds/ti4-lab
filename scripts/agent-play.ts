@@ -7,6 +7,7 @@
  *                             [--spectate] [--server http://localhost:3000] [--pace 300]
  *                             [--no-knowledge] [--stop-at action] [--rounds 1]
  *                             [--setup milty|random] [--no-planning] [--no-review]
+ *                             [--out-dir games]
  *
  * After the agent chooses, the checks (app/game/agent/checks.ts) look at
  * its choice; if any fire, it is asked once more with the warnings and may
@@ -42,8 +43,8 @@
  * has been built (tsx scripts/kb.ts index); --no-knowledge plays without them.
  *
  * Each decision is printed with the tools the agent called, and appended to
- * a .decisions.jsonl file in games/ as it is made, so a game stopped early
- * still leaves its decisions behind.
+ * a .decisions.jsonl file in games/ (or --out-dir) as it is made, so a game
+ * stopped early still leaves its decisions behind.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { playAgentGame } from "~/game/agent/harness";
@@ -126,9 +127,10 @@ if (!flag("no-knowledge") && policyName !== "first") {
   }
 }
 
-mkdirSync("games", { recursive: true });
+const outDir = option("out-dir", "games");
+mkdirSync(outDir, { recursive: true });
 const seatTag = seatOption === "all" ? "all" : `p${seat}`;
-const live = `games/${new Date().toISOString().replace(/[:.]/g, "-")}-seed${seed}-${seatTag}.decisions.jsonl`;
+const live = `${outDir}/${new Date().toISOString().replace(/[:.]/g, "-")}-seed${seed}-${seatTag}.decisions.jsonl`;
 console.log(`Decisions: ${live}`);
 
 /** One line for a tool call: what was asked, and what came back in brief. */
@@ -195,7 +197,7 @@ const cost =
     total.output * PRICES.output) /
     1e6;
 
-const file = `games/${log.startedAt.replace(/[:.]/g, "-")}-seed${seed}-${seatTag}.json`;
+const file = `${outDir}/${log.startedAt.replace(/[:.]/g, "-")}-seed${seed}-${seatTag}.json`;
 writeFileSync(file, JSON.stringify(log, null, 2));
 
 console.log(

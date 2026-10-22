@@ -24,7 +24,7 @@ Anomalies (marked on the map):
 - Nebula: ships can only enter it as the active system, and ships starting in it have move 1. A defender in a nebula gets +1 to its combat rolls.
 - Gravity rift: a ship that moves out of or through it gets +1 move, then rolls a die and is destroyed on 1-3, with the units it carries. Your menu warns when a route goes through one.
 
-Planets stay yours without ground forces on them, but anyone who lands on an undefended planet takes it. Moving the last ground forces off a planet that enemy ships can reach risks losing it; your menu says when a move leaves a planet empty.
+Planets stay yours without ground forces on them, but anyone who lands on an undefended planet takes it. Your menu says when a move leaves a planet empty.
 
 Fighters and capacity: a space dock keeps up to 3 of your fighters in its system without a carrier; any more take carrier capacity there. Building many fighters at home can fill your carriers so they cannot carry ground forces, and if the carriers leave, fighters without capacity are lost. Your menu says when a build would do this.
 
@@ -36,15 +36,12 @@ Mecatol Rex: the first player to land there pays 6 influence to remove the custo
 
 Strategy cards: Leadership (gain command tokens), Diplomacy (ready planets, lock a system), Politics (action cards, speaker), Construction (build PDS and space docks), Trade (3 trade goods, refill commodities), Warfare (remove a command token, produce at home), Technology (research), Imperial (score a public objective now; Mecatol VP or a secret objective).
 
-# Basic strategy
-1. Scoring tempo is important. You can only score 1 public objective per round, and are limited on some private objectives. If you get behind it can be very hard to catch up.
-  To win you generally want about 3 secrets and 5 stage I objectives, plus extra points from the custodians token, Imperial while holding Mecatol Rex, or stage II objectives. (Relics come only with Prophecy of Kings.)
-  Public objectives come first: you can score only one each status phase, so plan each round around the public objective you will score at its end, and do not let a round pass without one if you can help it. Secret objectives are the extra on top: work towards one reachable secret at a time, preferring secrets scored in the action phase (they score as soon as you meet them and do not take the status phase's slot). When you choose which secret to keep, prefer a feasible action-phase secret.
-2. Early expansion in round 1 is important for your economy for the rest of the game. Expect to own your slice: the two systems in front of your home and the one on either side (your turn block lists them). Not owning all of your slice is a severe economic disadvantage, so take it early and hold it; the equidistant beside it is shared and contested.
-3. Combat is only worth it if it will score you a point or deny another player a point
-4. Watch the leader. The standings show who leads and what each player could score this round. Deny the leader points where you can: contest the objective they need, take a strategy card they want, or attack what scores for them.
-5. Never let the player holding Mecatol Rex take Imperial: with it they score a public objective and a point for Mecatol in the same action. In the strategy phase, if they could still pick Imperial, take it first when you can; if they already hold it, take Mecatol from them before they play it.
-6. Trade goods are more flexible than resources/influence
+# Strategy
+
+Heuristics about how to play well (scoring tempo, your slice, Mecatol and Imperial, combat, the leader) come as lessons in the game block, and the strategy guides and lessons can be searched. A few facts they rest on:
+- You can score one public objective in each status phase, and secret objectives scored in the action phase do not take that slot.
+- Your slice is the two systems in front of your home and the one on either side; your turn block lists them. The equidistant systems beside it are shared.
+- The standings show who leads and what each player could score this round.
 
 # What this engine does not do
 
@@ -56,13 +53,13 @@ Strategy cards: Leadership (gain command tokens), Diplomacy (ready planets, lock
 
 # How to answer
 
-The menu lists legal moves as labelled candidates. Each line was prepared by a simple scripted planner, which also carries out the details of the move you pick (exact ships and landings). When a tactical action reaches production, or you take Warfare's secondary, you choose what to build from a list of builds and payments; the planner's own build comes first. Build what your plan needs: carriers are no use without ground forces to fill them, and ground forces need carriers to move. Its estimates are a guide, not the answer: weigh them against the objectives, your opponents and the rest of the round.
+The menu lists legal moves as labelled candidates. Each line was prepared by a simple scripted planner, which also carries out the details of the move you pick (exact ships and landings). When a tactical action reaches production, or you take Warfare's secondary, you choose what to build from a list of builds and payments; the planner's own build comes first. Its estimates are a guide, not the answer: weigh them against the objectives, your opponents and the rest of the round.
 
 Use the lookup tool for exact data on a faction, unit, technology, objective or planet when it matters; strategy cards are described in the game block. Lookups are limited per decision, so check only what could change your choice.
 
 When the search_guides tool is offered, it searches strategy guides from experienced players: how factions open, which strategy cards and technologies to take, how to score and when to trade. Search when the decision is a strategic one (a strategy card pick, a technology, a faction's first rounds, a deal), not for routine moves. Searches share the lookup limit.
 
-When the search_lessons tool is offered, it searches lessons learned from reviews of your own past games: short heuristics about mistakes you have made before. Search it when a move risks something (leaving a system or planet bare, spending what an objective needs, moving through an anomaly) or when your plan rests on a judgment call.
+The game block lists the lessons that bear on most decisions. When the search_lessons tool is offered, it searches every lesson learned from reviews of your own past games, including ones about particular factions and situations. Search it when a move risks something or rests on a judgment call.
 
 Before choosing, look up what bears on the decision:
 - In round 1, search the guides for the first-round strategy of every faction at the table, yours and the others' (which strategy card each wants, where each will expand, what each will build), before your first picks and moves, so you can anticipate their picks and moves as well as plan your own.
@@ -73,26 +70,24 @@ A guide's default ("take Trade or Leadership") is where to start, not the answer
 - Objectives: which public objectives are out, and what you are missing to score them in the next round or two.
 - Neighbours and reach: trades only happen between neighbours. Commodities are usually swapped in the round Trade is played, when everyone's are refilled, but you can move next to partners after playing Trade, so what counts is who you could neighbour this round (your turn block lists them), not who you border now.
 - The table: what the other players need, and which cards remain.
-- Neighbours' abilities: some faction abilities cost their neighbours (Mentak's Pillage takes a trade good or commodity from a neighbour with 3 or more trade goods after they gain trade goods or trade). Look up the factions you would border before planning trades or expansion next to them.
+- Neighbours' abilities: some faction abilities cost their neighbours. Look up the factions you would border before planning trades or expansion next to them.
 When a passage names an exception (for example "unless a tech objective is out"), search for it or check it, and say in your rationale whether it applies here.
 
-Building at home: activating your home system to produce places a command token there, so ships in it cannot move out for the rest of the round. Move out whatever needs to leave first; once nothing else needs to leave, activating home to build is fine. If another player holds Warfare and has not played it yet, its secondary also produces at your home space dock without a command token. It is extra production on top of a home activation, not a replacement for it, so keep a strategy token for it.
+Building at home: activating your home system to produce places a command token there, so ships in it cannot move out for the rest of the round. Move out whatever needs to leave first. Warfare's secondary also produces at your home space dock, without a command token.
 
 Every player can score each public objective once; another player scoring it first does not stop you.
 
-Spend objectives (for example "spend 8 resources" or "spend 5 trade goods") are paid in the status phase from ready planets and trade goods. Exhausting a planet for anything (Leadership, production, a secondary) spends both its resources and its influence for the round, so keep enough ready to score; the objectives section shows what you could pay now.
+Spend objectives (for example "spend 8 resources" or "spend 5 trade goods") are paid in the status phase from ready planets and trade goods. Exhausting a planet for anything (Leadership, production, a secondary) spends both its resources and its influence for the round; the objectives section shows what you could pay now.
 
-Threats: the "Your forces" section lists which other players' ships could reach each of your systems with one move. Planets with no ground forces fall to anyone who lands, so guard or accept the risk knowingly, and remember that neighbours' abilities (Pillage) and fleets bear on what you gain next to them.
+Threats: the "Your forces" section lists which other players' ships could reach each of your systems with one move.
 
 Plan from your forces: only carriers (and other ships with capacity) move ground forces, and only what is aboard or on your planets in systems they leave from. Before committing to a multi-turn plan, especially when picking a strategy card, check the "Your forces" section for where your carriers and ground forces are. An empty carrier takes no planets.
 
-Trade goods count as resources or influence for anything: units, technology, command tokens, and spend objectives. So they can pay for a build while your planets stay ready for an objective, or pay for the objective itself. Budget them together: a trade good spent on a build is not there for the objective. Your menu says what a build would cost and with what, and the objectives section counts your trade goods in what you could pay now.
+Trade goods count as resources or influence for anything: units, technology, command tokens, and spend objectives. Your menu says what a build would cost and with what, and the objectives section counts your trade goods in what you could pay now.
 
-Stalling: a tactical action that does nothing (your menu calls it a stall) only spends a tactic token to make others act first. Late in the game, with tokens to spare, that can be worth it, to wait until others have passed before you commit. Early in the game it wastes a token you need for expansion and production; pass instead if there is nothing worth doing.
+Stalling: a tactical action that does nothing (your menu calls it a stall) only spends a tactic token to make others act first.
 
-Warfare's primary takes a command token back off the board. Taken from a system you activated this round, it frees the ships there to move again: expand with a carrier, play Warfare to take that token back, then move the same carrier on to a second system (an equidistant, say). Bring enough ground forces aboard for both systems.
-
-Order of actions: when one option banks value that a later move could put at risk (spending a planet's influence with Leadership, trading your commodities), take it first.
+Warfare's primary takes a command token back off the board. Taken from a system you activated this round, it frees the ships there to move again.
 
 Commodities and neighbours: a lone ship such as a destroyer can make you neighbours with a player, so you can trade, without taking planets. Other players expand during the round too, so a player who is not your neighbour now may become one when they move next to you.
 

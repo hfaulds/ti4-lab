@@ -19,10 +19,12 @@ import { applyAction } from "../engine/index";
 import { TableTalk } from "./talk";
 import { CheckId, checksById, Finding, runChecks } from "./checks";
 import { describeGame, describeTurn } from "./describe";
-import { agentToMove, buildMenu, Candidate, DecisionRecord, ReplayLog } from "./harness";
+import { agentToMove, buildMenu, Candidate, DecisionRecord, ReplayLog, untilAnswered } from "./harness";
 import { Decision, DecisionRequest, noUsage, Policy, Usage } from "./policy";
 import { addUsage, reviewChoice, ReviewRecord } from "./review";
 import { lookup } from "./tools";
+import { formatPinnedLessons } from "./guides";
+import { Lesson, pinnedLessons } from "~/knowledge/lessons";
 
 export type EvalCase = {
   id: string;
@@ -121,9 +123,11 @@ export function replayTo(log: ReplayLog, move: number) {
  * The decision at `move`, as the agent would be asked it now: the turn
  * text, the menu, the game block (from the seat's first decision, as in
  * play) and the plan the agent had then. A plan written for this very
- * decision is used as it was, rather than planned again.
+ * decision is used as it was, rather than planned again. The game block
+ * shows the pinned lessons among `lessons` as they stand now, not as they
+ * were when the game was played, so evals measure the current agent.
  */
-export function rebuildDecision(log: ReplayLog, move: number, seat: PlayerId): RebuiltDecision {
+export function rebuildDecision(log: ReplayLog, move: number, seat: PlayerId, lessons: Lesson[] = []): RebuiltDecision {
   const { state, talk } = replayTo(log, move);
   if (agentToMove(state, [seat]) !== seat) {
     throw new Error(`P${seat} does not decide at move ${move}.`);
@@ -137,6 +141,7 @@ export function rebuildDecision(log: ReplayLog, move: number, seat: PlayerId): R
   const plan = logged?.steps.find((s) => s.tool === "plan")?.result;
   const before = mine.filter((d) => d.move < move).at(-1);
   const texts = new Set(menu.map((c) => c.text));
+  const pinned = pinnedLessons(lessons, state.options.expansions);
   return {
     state,
     seat,
@@ -145,7 +150,8 @@ export function rebuildDecision(log: ReplayLog, move: number, seat: PlayerId): R
     logged,
     drift: (logged?.menu ?? []).map((m) => m.text).filter((text) => !texts.has(text)),
     request: {
-      game: describeGame(gameState, seat, log.agentSeats),
+      game: [describeGame(gameState, seat, log.agentSeats), formatPinnedLessons(pinned)].filter(Boolean).join("\n\n"),
+      pinnedLessons: pinned.map((l) => l.id),
       turn: describeTurn(state, seat),
       planNote: plan ?? before?.planNote ?? "",
       menu: menu.map(({ label, text }) => ({ label, text })),
@@ -201,17 +207,26 @@ export async function runCase(
   evalCase: EvalCase,
   log: ReplayLog,
   policy: Policy,
-  options: { repeat?: number; review?: boolean } = {},
+  options: { repeat?: number; review?: boolean; lessons?: Lesson[]; onWait?: (ms: number, why: string) => void } = {},
 ): Promise<EvalResult> {
-  const rebuilt = rebuildDecision(log, evalCase.move, evalCase.seat);
+  const rebuilt = rebuildDecision(log, evalCase.move, evalCase.seat, options.lessons);
   const usage = noUsage();
   const runs: EvalRun[] = [];
+  // As in play: usage limits and outages are waited out, not graded.
+  const ask = async (request: typeof rebuilt.request, menu: { label: string }[]) =>
+    (
+      await untilAnswered(
+        () => policy.decide(request),
+        (answer) => menu.some((c) => c.label === answer.label),
+        { onWait: options.onWait, persist: true },
+      )
+    ).answer!;
   for (let i = 0; i < (options.repeat ?? 1); i++) {
     let decision: Decision | undefined;
     let review: ReviewRecord | undefined;
     let error: string | undefined;
     try {
-      decision = await policy.decide(rebuilt.request);
+      decision = await ask(rebuilt.request, rebuilt.menu);
       if (options.review && decision.label) {
         const reviewed = await reviewChoice(
           rebuilt.state,
@@ -219,7 +234,7 @@ export async function runCase(
           rebuilt.menu,
           rebuilt.request,
           decision,
-          (again) => policy.decide(again),
+          (again) => ask(again, rebuilt.menu),
         );
         decision = reviewed.decision;
         review = reviewed.review;

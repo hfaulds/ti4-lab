@@ -65,7 +65,7 @@ export class ClaudePolicy implements Policy {
   async decide(request: DecisionRequest): Promise<Decision> {
     const labels = request.menu.map((entry) => entry.label);
     const steps: ToolStep[] = [];
-    const shown = new Set<string>(request.briefing?.ids);
+    const shown = new Set<string>([...(request.briefing?.ids ?? []), ...(request.pinnedLessons ?? [])]);
     let chosen: Decision | undefined;
     const usage = noUsage();
 
@@ -127,7 +127,7 @@ export class ClaudePolicy implements Policy {
 
   async plan(request: DecisionRequest): Promise<Plan> {
     const steps: ToolStep[] = [];
-    const shown = new Set<string>(request.briefing?.ids);
+    const shown = new Set<string>([...(request.briefing?.ids ?? []), ...(request.pinnedLessons ?? [])]);
     const tools = [
       ...this.lookupTools(request, steps, shown, "Write your plan now."),
       ...this.talkTools(request, steps),

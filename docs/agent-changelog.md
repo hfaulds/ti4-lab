@@ -22,6 +22,58 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-22: the agent is never replaced by the bot
+
+- Version: not yet recorded; the next batch's logs will have it.
+- Failure: routing. In `games/batch-haiku-r3`, 72 of 582 decisions (12%)
+  were played by the scripted bot because the Claude subscription's session
+  limit was hit, and the limit's error was not recognised as an outage.
+- Change: usage, session and rate limits are outages, waited out until they
+  reset. A model that answers without a usable choice is asked again, after
+  growing pauses, for as long as it takes; no move goes to the bot. Evals
+  wait the same way, so a limit is not graded as a failure. Batch summaries
+  no longer flag outage fallbacks for review.
+- Numbers: not measured; fallbacks should now be 0.
+
+## 2026-10-22: heuristics move from the prompt into pinned lessons
+
+- Version: not yet recorded.
+- Failure: none in particular. The same heuristics were in the system
+  prompt, the planning request, the turn text, a lesson and often a check,
+  so no lesson could be measured on its own.
+- Change: lessons can be pinned; active pinned lessons are shown in every
+  game block (and in eval rebuilds), and `--no-lessons` leaves them out.
+  The system prompt keeps rules and how the interface works; its strategy
+  advice is now lessons. Pinned L1-L7, L9, L10. Retired L8 and L11 (rules,
+  which the prompt states). Added L12-L16 from the prompt's remaining
+  heuristics (the win path, fight only to score or deny, watch the leader,
+  bank value first, keep a token for Warfare's secondary), activated by a
+  human. The prompt went from 16.1 to 13.2 KB.
+- Numbers: evals (6 cases x 3, Haiku, with review) 6/18, as after the
+  previous change; noise at this size.
+
+## 2026-10-22: the agent knows which players are bots and which are agents
+
+- Version: not yet recorded.
+- Failure: rule error. The system prompt still taught the X-1 refresh
+  convention that deals replaced (milestone 7), and told every agent that
+  the other players always abstain and deal by the bots' rules, which is
+  wrong when every seat is an agent.
+- Change: the convention is gone; the game block says which seats are
+  scripted bots (how they vote and deal) and which are agents.
+- Numbers: evals 8/18 before, 6/18 after; the difference is one case
+  (`creuss-rift-cargo-r4`, 2/3 to 0/3) and within noise. No case covers
+  votes or deals.
+
+## 2026-10-22: gravity-rift-cargo warns only when going around takes one more turn at most
+
+- Version: checks version 2.
+- Failure: the check, found too strict by an Opus review: it warned
+  Jol-Nar's move-1 carriers about a way around that took three turns.
+- Change: the safe route must fit in two turns of movement (d13a2b5).
+- Numbers: `creuss-rift-cargo-r4` still fires; the Jol-Nar move no longer
+  does.
+
 ## Before this log
 
 The entries below were reconstructed from the commit history; versions and

@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { Expansion } from "~/game/data/types";
-import { expansionListProblems, Scope, scopeProblems } from "./scope";
+import { expansionListProblems, holdsIn, Scope, scopeProblems } from "./scope";
 import { Topic, TOPICS } from "./types";
 
 export const LESSON_STATUSES = ["draft", "active", "retired"] as const;
@@ -32,6 +32,11 @@ export type Lesson = {
   learnedWith: Expansion[];
   /** The content it holds for, when that is narrower than every game: left out, it holds everywhere. */
   scope?: Scope;
+  /**
+   * Shown in every game block while active, not only when searched: for the
+   * few lessons that bear on most decisions.
+   */
+  pinned?: boolean;
   /** The replay log (a file name in games/) and decision move it was learned from, when there is one. */
   game?: string;
   move?: number;
@@ -43,7 +48,10 @@ export type Lesson = {
 };
 
 /** What a draft needs; the rest is filled in when it is added. */
-export type LessonDraft = Pick<Lesson, "text" | "why" | "topics" | "source" | "learnedWith" | "scope" | "game" | "move">;
+export type LessonDraft = Pick<
+  Lesson,
+  "text" | "why" | "topics" | "source" | "learnedWith" | "scope" | "game" | "move" | "pinned"
+>;
 
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
@@ -73,6 +81,7 @@ function lessonProblems(value: unknown): string[] {
   if (lesson.scope !== undefined) problems.push(...scopeProblems(lesson.scope, "scope").map((p) => p.slice("scope: ".length)));
   if (lesson.game !== undefined && !isText(lesson.game)) problems.push("game must be a file name");
   if (lesson.move !== undefined && !Number.isInteger(lesson.move)) problems.push("move must be a whole number");
+  if (lesson.pinned !== undefined && lesson.pinned !== true) problems.push("pinned must be true or left out");
   for (const key of ["added", "activated", "retired"] as const) {
     if (lesson[key] !== undefined && !(typeof lesson[key] === "string" && DATE.test(lesson[key]))) {
       problems.push(`${key} must be a date like 2026-10-22`);
@@ -144,6 +153,7 @@ export function addDraft(lessons: Lesson[], draft: LessonDraft, today: string) {
     ...(draft.scope ? { scope: draft.scope } : {}),
     ...(draft.game ? { game: draft.game } : {}),
     ...(draft.move !== undefined ? { move: draft.move } : {}),
+    ...(draft.pinned ? { pinned: true as const } : {}),
     added: today,
   };
   const problems = lessonProblems(lesson);
@@ -165,6 +175,16 @@ export function retireLesson(lessons: Lesson[], id: string, because: string, tod
   if (!because.trim()) throw new Error("Say why the lesson is retired.");
   return replace(lessons, { ...lesson, status: "retired", retired: today, retiredBecause: because.trim() });
 }
+
+/** Shows a lesson in every game block while it is active, or stops showing it. */
+export function pinLesson(lessons: Lesson[], id: string, pinned: boolean) {
+  const { pinned: _, ...lesson } = find(lessons, id);
+  return replace(lessons, pinned ? { ...lesson, pinned: true } : lesson);
+}
+
+/** The active, pinned lessons that hold for a game's content. */
+export const pinnedLessons = (lessons: Lesson[], expansions: readonly Expansion[]) =>
+  lessons.filter((l) => l.status === "active" && l.pinned && holdsIn(l.scope, expansions));
 
 export const LESSONS_PATH = "knowledge/lessons.jsonl";
 
@@ -202,6 +222,8 @@ export function decisionAt(file: string, logText: string, move: number): Reviewe
 
 /** Identifies the active lessons, for agent versions in replay logs. */
 export function lessonsVersion(lessons: Lesson[]): string {
-  const active = lessons.filter((l) => l.status === "active").map((l) => [l.id, l.text, l.why ?? ""]);
+  const active = lessons
+    .filter((l) => l.status === "active")
+    .map((l) => [l.id, l.text, l.why ?? "", ...(l.pinned ? ["pinned"] : [])]);
   return createHash("sha256").update(JSON.stringify(active)).digest("hex").slice(0, 8);
 }

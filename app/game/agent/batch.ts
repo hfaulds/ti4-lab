@@ -25,6 +25,8 @@ export type Flagged = {
   deal?: number;
 };
 
+const OUTAGE = /(session|usage|rate) limit|overloaded|timed out|fetch failed/i;
+
 export function flaggedIn(file: string, log: ReplayLog): Flagged[] {
   const faction = (player: number) => log.factions[player] ?? `P${player}`;
   const tag = log.seed !== undefined ? `s${log.seed}` : file.replace(/^.*\/|\.json$/g, "");
@@ -57,7 +59,8 @@ export function flaggedIn(file: string, log: ReplayLog): Flagged[] {
     if (d.review && !d.review.kept) {
       at(d, `changed from ${d.review.first} to ${d.chosen} after ${d.review.fired.map((f) => f.check).join(", ")}`);
     }
-    if (d.fallback) at(d, `fallback: ${(d.error ?? "no choice").slice(0, 120)}`);
+    // A fallback forced by a usage limit or an outage says nothing about the agent.
+    if (d.fallback && !OUTAGE.test(d.error ?? "")) at(d, `fallback: ${(d.error ?? "no choice").slice(0, 120)}`);
   }
   const deals: Flagged[] = (log.talk?.deals ?? [])
     .filter((deal) => deal.status === "broken")

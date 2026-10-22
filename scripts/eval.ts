@@ -4,11 +4,13 @@
  * checks (see app/game/agent/evals.ts).
  *
  *   tsx scripts/eval.ts [--policy first|deepseek|claude] [--model deepseek-flash|haiku]
- *                       [--repeat 3] [--case <id>] [--review] [--cases evals/cases.json]
+ *                       [--repeat 3] [--case <id>] [--review] [--cases evals/cases.json] [--no-lessons]
  *
  * --repeat asks each decision that many times, for a pass rate.
  * --review grades the choice after the review step, as in play: a choice
  * that trips a check is asked again with the warnings.
+ * The pinned lessons in knowledge/lessons.jsonl are shown in the game block,
+ * as in play; --no-lessons leaves them out, to measure what they do.
  * The deepseek policy reads DEEPSEEK_API_KEY from the environment or .env;
  * --policy claude plays through the Claude Agent SDK as agent-play does.
  * The first-candidate policy is free, and shows how the scripted bot fares.
@@ -28,6 +30,7 @@ import { CHECKS } from "~/game/agent/checks";
 import { EvalResult, loadCases, readLog, runCase, scanLog, trimLog } from "~/game/agent/evals";
 import { ChatPolicy, FirstCandidatePolicy, noUsage, Policy } from "~/game/agent/policy";
 import { addUsage } from "~/game/agent/review";
+import { readLessons } from "~/knowledge/lessons";
 
 /** deepseek-flash prices per million tokens at peak; off-peak is half. */
 const PRICES = { cacheMiss: 0.3, cacheHit: 0.006, output: 1.2 };
@@ -98,11 +101,18 @@ if (chosen.length === 0) {
   process.exit(1);
 }
 
-console.log(`${chosen.length} cases, ${repeat} each, policy ${policy.name}${flag("review") ? ", with review" : ""}.`);
+const lessons = flag("no-lessons") ? [] : readLessons();
+console.log(
+  `${chosen.length} cases, ${repeat} each, policy ${policy.name}${flag("review") ? ", with review" : ""}` +
+    `${flag("no-lessons") ? ", without lessons" : ""}.`,
+);
 const results: EvalResult[] = [];
 const usage = noUsage();
 for (const evalCase of chosen) {
-  const result = await runCase(evalCase, logFor(evalCase), policy, { repeat, review: flag("review") });
+  const result = await runCase(evalCase, logFor(evalCase), policy, { repeat, review: flag("review"),
+    lessons,
+    onWait: (ms, why) => console.log(`   waiting ${Math.round(ms / 1000)}s to ask again (${why.slice(0, 120)})`),
+  });
   results.push(result);
   addUsage(usage, result.usage);
   console.log(`\n${evalCase.id}: ${result.passes}/${result.runs.length} pass. ${evalCase.description}`);

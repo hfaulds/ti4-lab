@@ -33,9 +33,10 @@ import {
 } from "./scriptedBot";
 import { lookup, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
 import { CHOICE_PROMPTS, describeChoice, describeMoment, withPromptChoices } from "./choices";
-import { guideSearch } from "./guides";
+import { formatPinnedLessons, guideSearch, lessonLabel } from "./guides";
 import { TableTalk, TalkLog } from "./talk";
 import type { KnowledgeBase } from "~/knowledge/search";
+import { Lesson, pinnedLessons } from "~/knowledge/lessons";
 import { CHECKS_VERSION } from "./checks";
 import { reviewChoice, ReviewRecord } from "./review";
 
@@ -179,7 +180,8 @@ const errorText = (thrown: unknown) => (thrown instanceof Error ? thrown.message
 
 /**
  * Whether a failure is the world rather than the model: the laptop slept,
- * the network dropped, the provider is overloaded. Those are waited out.
+ * the network dropped, the provider is overloaded, a subscription's usage
+ * limit was reached until it resets. Those are waited out.
  * An API that rejected the request (a 4xx other than timeouts and limits)
  * would only reject it again.
  */
@@ -187,36 +189,45 @@ function outage(failure: unknown) {
   const status = (failure as { status?: unknown } | undefined)?.status;
   if (typeof status === "number") return status >= 500 || [408, 409, 429].includes(status);
   if (failure instanceof Error) return true;
-  return /timed out|stopped: error|fetch failed|ECONN|socket|terminated|network|overloaded/i.test(String(failure));
+  return /timed out|stopped: error|fetch failed|ECONN|socket|terminated|network|overloaded|(session|usage|rate) limit/i.test(
+    String(failure),
+  );
 }
 
 /**
  * Asks the policy until it answers. Outages are waited out however long
  * they last, with growing pauses, so a game resumes after the laptop
- * wakes; a model that answers without a usable choice gets a few tries.
+ * wakes or a usage limit resets. A model that answers without a usable
+ * choice gets a few quick tries; then, with `persist`, it is asked again
+ * after growing pauses for as long as it takes, since the agent's moves
+ * are never handed to the scripted bot. Without it (planning), the last
+ * answer is returned with its error.
  */
-async function untilAnswered<T extends { error?: string }>(
+export async function untilAnswered<T extends { error?: string }>(
   ask: () => Promise<T>,
   usable: (answer: T) => boolean,
-  onWait?: (ms: number, why: string) => void,
-  firstWait = FIRST_WAIT_MS,
+  options: { onWait?: (ms: number, why: string) => void; firstWait?: number; persist?: boolean } = {},
 ): Promise<{ answer?: T; error?: string }> {
-  let wait = firstWait;
+  let wait = options.firstWait ?? FIRST_WAIT_MS;
   let tries = 0;
   for (;;) {
     let answer: T | undefined;
     let why: string;
+    let failure: unknown;
     try {
       answer = await ask();
       if (usable(answer)) return { answer };
       why = answer.error ?? "No usable answer.";
-      if (!outage(why) && ++tries >= MODEL_ATTEMPTS) return { answer, error: why };
-      if (!outage(why)) continue;
+      failure = why;
     } catch (thrown) {
       why = errorText(thrown);
-      if (!outage(thrown)) return { error: why };
+      failure = thrown;
     }
-    onWait?.(wait, why);
+    if (!outage(failure)) {
+      if (++tries < MODEL_ATTEMPTS) continue;
+      if (!options.persist) return { answer, error: why };
+    }
+    options.onWait?.(wait, why);
     await new Promise((resolve) => setTimeout(resolve, wait));
     wait = Math.min(wait * 2, LONGEST_WAIT_MS);
   }
@@ -340,7 +351,10 @@ export type DecisionRecord = {
   player: PlayerId;
   menu: MenuEntry[];
   chosen: string;
-  /** The bot's top candidate was played because the policy failed. */
+  /**
+   * The bot's top candidate was played because the policy failed. Older
+   * logs only: the agent is now asked until it answers.
+   */
   fallback: boolean;
   /** Only one move was legal, so the policy was not asked. */
   forced: boolean;
@@ -430,6 +444,8 @@ export function agentVersion(
   briefing = false,
   planning = false,
   review = false,
+  /** The pinned lessons' text in the game block, if any. */
+  pinned = "",
 ) {
   const hash = createHash("sha256");
   hash.update(
@@ -445,6 +461,7 @@ export function agentVersion(
       knowledge: knowledge?.version ?? null,
       briefing,
       planning,
+      ...(pinned ? { pinned } : {}),
       ...(review ? { checks: CHECKS_VERSION } : {}),
       routing: ROUTING_VERSION,
       bot: SCRIPTED_BOT_VERSION,
@@ -460,6 +477,11 @@ export type PlayOptions = {
   policy: Policy;
   /** The strategy guides, searchable by the agent; without it, no search tool. */
   knowledge?: KnowledgeBase;
+  /**
+   * The lessons file's lessons: the active, pinned ones that hold for this
+   * game are shown in every game block (see lessons.ts). Without it, none are.
+   */
+  lessons?: Lesson[];
   /**
    * Search the guides before the agent's strategy pick and its first
    * action-phase decision each round, and put the passages in its prompt,
@@ -506,6 +528,11 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
   // Messages and deals, kept beside the game; agents talk, bots answer.
   const talk = new TableTalk(agentSeats);
   const games = new Map<PlayerId, string>();
+  const pinned = pinnedLessons(options.lessons ?? [], state.options.expansions);
+  // Every move the agent makes is its own: it is asked until it answers.
+  const persist = { onWait: options.onWait, firstWait: options.firstWaitMs, persist: true };
+  const pinnedBlock = formatPinnedLessons(pinned);
+  const pinnedLabels = new Map(pinned.map((l) => [l.id, lessonLabel(l)]));
   // Seat, round and phase of each briefing given, so each is given once.
   const briefed = new Set<string>();
   const log: ReplayLog = {
@@ -515,6 +542,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
       !!options.briefing,
       !!options.planning && !!policy.plan,
       options.review !== false,
+      pinnedBlock,
     ),
     policy: policy.name,
     botVersion: SCRIPTED_BOT_VERSION,
@@ -547,7 +575,9 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
       let review: ReviewRecord | undefined;
       const guides = options.knowledge && guideSearch(options.knowledge, state);
       if (menu.length > 1) {
-        if (!games.has(seat)) games.set(seat, describeGame(state, seat, agentSeats));
+        if (!games.has(seat)) {
+          games.set(seat, [describeGame(state, seat, agentSeats), pinnedBlock].filter(Boolean).join("\n\n"));
+        }
         const step = state.phase === "strategy" || state.phase === "action" ? state.phase : undefined;
         const key = `${seat}:${state.round}:${step}`;
         const briefing =
@@ -565,6 +595,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           searchGuides: guides?.search,
           searchLessons: guides?.searchLessons,
           briefing,
+          pinnedLessons: pinned.map((l) => l.id),
           talk: talk.toolsFor(state, seat),
         };
         // The agent plans before each of its own turns, then moves.
@@ -575,8 +606,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           const planned = await untilAnswered(
             () => policy.plan!(request),
             (plan) => plan.text.length >= MIN_PLAN_LENGTH,
-            options.onWait,
-            options.firstWaitMs,
+            { onWait: options.onWait, firstWait: options.firstWaitMs },
           );
           planning = planned.answer;
           if (planned.error) error = `Planning failed: ${planned.error}`;
@@ -596,8 +626,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         const decided = await untilAnswered(
           () => policy.decide(request),
           (answer) => menu.some((c) => c.label === answer.label),
-          options.onWait,
-          options.firstWaitMs,
+          persist,
         );
         decision = decided.answer;
         error = decided.error ?? decision?.error ?? error;
@@ -608,8 +637,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
               await untilAnswered(
                 () => policy.decide(again),
                 (answer) => menu.some((c) => c.label === answer.label),
-                options.onWait,
-                options.firstWaitMs,
+                persist,
               )
             ).answer,
           );
@@ -635,8 +663,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
                 lookup: (args) => lookup(state, args),
               }),
             (answer) => spots.some((o) => o.label === answer.label),
-            options.onWait,
-            options.firstWaitMs,
+            persist,
           )
         ).answer;
         const spot = spots.find((o) => o.label === where?.label) ?? spots[0];
@@ -680,7 +707,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         forced: menu.length === 1,
         rationale: decision?.rationale ?? forcedReason(state, seat, menu),
         planNote: planNotes.get(seat) ?? "",
-        citations: cited.map((id) => guides?.label(id) ?? id),
+        citations: cited.map((id) => pinnedLabels.get(id) ?? guides?.label(id) ?? id),
         stall,
         review,
         steps,

@@ -7,8 +7,10 @@
  *   tsx scripts/lessons.ts draft --text "..." --topics combat,expansion --source "review of ..."
  *                                [--why "..."] [--game <game file> --move <move>]
  *                                [--learned-with base|pok,codex1,...] [--needs te] [--voided-by te] [--scope-note "..."]
+ *                                [--pinned]
  *   tsx scripts/lessons.ts activate L3
  *   tsx scripts/lessons.ts retire L3 --because "..."
+ *   tsx scripts/lessons.ts pin L3 | unpin L3
  *
  * Drafting from a review: read the reviewed decision with `decision`, then
  * add a draft that names the game and move. Models may draft; only a human
@@ -19,7 +21,11 @@
  * A lesson about something an expansion or codex changes says so with
  * --needs or --voided-by, so games with other content are not shown it.
  *
- * The agent reads lessons from knowledge/knowledge.db, so run
+ * A pinned lesson, once active, is shown in every game block rather than
+ * only when the agent searches or is briefed: keep that for the few that
+ * bear on most decisions. Pinned lessons are read from this file directly.
+ *
+ * The agent searches lessons in knowledge/knowledge.db, so run
  * `tsx scripts/kb.ts lessons` (or `index`) after a change.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -31,6 +37,7 @@ import {
   Lesson,
   LESSON_STATUSES,
   LessonStatus,
+  pinLesson,
   readLessons,
   retireLesson,
   writeLessons,
@@ -64,7 +71,7 @@ function expansionsOption(name: string): Expansion[] | undefined {
 
 function show(lesson: Lesson) {
   const from = lesson.game ? ` (${lesson.game} move ${lesson.move})` : "";
-  console.log(`${lesson.id} [${lesson.status}] ${lesson.text}`);
+  console.log(`${lesson.id} [${lesson.status}${lesson.pinned ? ", pinned" : ""}] ${lesson.text}`);
   if (lesson.why) console.log(`   why: ${lesson.why}`);
   console.log(`   ${lesson.topics.join(", ")}; from ${lesson.source}${from}, added ${lesson.added}`);
   console.log(`   learned with ${contentLabel(lesson.learnedWith)}${lesson.scope ? `; ${scopeLabel(lesson.scope)}` : ""}`);
@@ -134,6 +141,7 @@ if (command === "list") {
         // Replay logs live in games/, so the file name is enough to find one.
         game: game && basename(game),
         move,
+        pinned: process.argv.includes("--pinned") || undefined,
       },
       today(),
     );
@@ -155,6 +163,18 @@ if (command === "list") {
   } catch (error) {
     fail(String(error instanceof Error ? error.message : error));
   }
+} else if (command === "pin" || command === "unpin") {
+  try {
+    const changed = pinLesson(lessons, argument ?? "", command === "pin");
+    writeLessons(changed);
+    show(changed.find((l) => l.id.toLowerCase() === argument!.toLowerCase())!);
+    console.log(reindex);
+  } catch (error) {
+    fail(String(error instanceof Error ? error.message : error));
+  }
 } else {
-  fail("Usage: tsx scripts/lessons.ts list [status] | decision <game> <move> | draft ... | activate <id> | retire <id> --because ...");
+  fail(
+    "Usage: tsx scripts/lessons.ts list [status] | decision <game> <move> | draft ... | activate <id> | " +
+      "retire <id> --because ... | pin <id> | unpin <id>",
+  );
 }

@@ -7,7 +7,7 @@
  *                             [--spectate] [--server http://localhost:3000] [--pace 300]
  *                             [--no-knowledge] [--stop-at action] [--rounds 1]
  *                             [--setup milty|random] [--no-planning] [--no-review]
- *                             [--out-dir games]
+ *                             [--out-dir games] [--no-lessons]
  *
  * After the agent chooses, the checks (app/game/agent/checks.ts) look at
  * its choice; if any fire, it is asked once more with the warnings and may
@@ -41,6 +41,8 @@
  *
  * The agent can search the strategy guides in knowledge/knowledge.db when it
  * has been built (tsx scripts/kb.ts index); --no-knowledge plays without them.
+ * The active, pinned lessons in knowledge/lessons.jsonl are shown in every
+ * game block; --no-lessons leaves them out.
  *
  * Each decision is printed with the tools the agent called, and appended to
  * a .decisions.jsonl file in games/ (or --out-dir) as it is made, so a game
@@ -55,6 +57,7 @@ import { testGame } from "~/game/engine/testing";
 import { PlayerId } from "~/types";
 import { KnowledgeBase, openKnowledgeBase } from "~/knowledge/search";
 import { SynonymList } from "~/knowledge/synonyms";
+import { readLessons } from "~/knowledge/lessons";
 
 /** deepseek-flash prices per million tokens at peak; off-peak is half. */
 const PRICES = { cacheMiss: 0.3, cacheHit: 0.006, output: 1.2 };
@@ -148,6 +151,7 @@ const log = await playAgentGame({
   agentSeats,
   policy,
   knowledge,
+  lessons: flag("no-lessons") ? undefined : readLessons(),
   // Claude models seldom search for themselves, so they get briefings.
   briefing: knowledge !== undefined && (policyName === "claude" ? !flag("no-briefing") : flag("briefing")),
   planning: !flag("no-planning"),

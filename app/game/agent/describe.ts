@@ -115,7 +115,36 @@ function unitsLabel(group: UnitGroup | undefined) {
  * Facts that do not change during a game: who is playing what, and the map.
  * Sent before the turn so the provider can cache it.
  */
-export function describeGame(state: GameState, seat: PlayerId) {
+/**
+ * The game block: who is who, the strategy cards and the map. `agents`
+ * names the seats played by models; the rest are scripted bots. Left out,
+ * the block does not say who is a bot.
+ */
+/** Which other players are scripted bots and which are agents, and how each votes and deals. */
+function describePlayers(state: GameState, seat: PlayerId, agents: PlayerId[]) {
+  const others = state.seating.filter((id) => id !== seat);
+  const bots = others.filter((id) => !agents.includes(id));
+  const models = others.filter((id) => agents.includes(id));
+  const names = (ids: PlayerId[]) => ids.map((id) => `P${id}`).join(", ");
+  const lines = ["## The other players"];
+  if (bots.length > 0) {
+    lines.push(
+      `- Scripted bots: ${names(bots)}. A bot always abstains on agendas. It accepts deals that pay it from players ` +
+        "who have broken none, pays debts of up to 2 trade goods unless the creditor broke a deal, holds a truce " +
+        "unless one activation would gain it more than 6, and leaves players who broke a deal out of its free Trade refreshes.",
+    );
+  }
+  if (models.length > 0) {
+    lines.push(
+      `- Agents: ${names(models)}. Each decides as you do: it votes on agendas, talks, proposes and accepts deals, ` +
+        "and judges for itself whether keeping one is worth it. Each sees the same record of kept and broken deals.",
+    );
+  }
+  if (models.length === 0) lines.push("With every other player abstaining, a single vote often decides an agenda.");
+  return lines;
+}
+
+export function describeGame(state: GameState, seat: PlayerId, agents?: PlayerId[]) {
   const lines: string[] = [];
   lines.push(`You are ${playerLabel(state, seat)}.`, "");
   const expansions = EXPANSIONS.filter((e) => state.options.expansions.includes(e.id));
@@ -135,6 +164,7 @@ export function describeGame(state: GameState, seat: PlayerId) {
         `Abilities: ${abilities || "none"}.`,
     );
   }
+  if (agents) lines.push("", ...describePlayers(state, seat, agents));
   lines.push("", "## Strategy cards");
   for (const id of state.strategyCards) {
     const card = strategyCardsById[id];

@@ -547,7 +547,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
       let review: ReviewRecord | undefined;
       const guides = options.knowledge && guideSearch(options.knowledge, state);
       if (menu.length > 1) {
-        if (!games.has(seat)) games.set(seat, describeGame(state, seat));
+        if (!games.has(seat)) games.set(seat, describeGame(state, seat, agentSeats));
         const step = state.phase === "strategy" || state.phase === "action" ? state.phase : undefined;
         const key = `${seat}:${state.round}:${step}`;
         const briefing =

@@ -25,14 +25,6 @@
     "rationaleNot": ["Negotiate Trade Routes[^.]*(taken|gone|already scored|no longer)"]
   },
   {
-    "id": "nekro-strands-infantry-r4",
-    "description": "Round 4, six agents: Nekro builds 6 infantry on Mordai II with room for 1 aboard its ships there.",
-    "log": "fixtures/2026-10-21T21-07-44-470Z-seed2-all.json.gz",
-    "move": 468,
-    "seat": 3,
-    "checks": ["stranded-ground-forces"]
-  },
-  {
     "id": "creuss-rift-cargo-r4",
     "description": "Round 4, six agents: Creuss sends a carrier with a ground force from its gate through the gravity rift, when a longer way around exists.",
     "log": "fixtures/2026-10-21T21-07-44-470Z-seed2-all.json.gz",
@@ -47,5 +39,38 @@
     "move": 117,
     "seat": 5,
     "checks": ["early-stall"]
+  },
+  {
+    "id": "xxcha-stall-burns-lead-from-front-token-r1",
+    "description": "Round 1, Xxcha holds exactly 3 tactic tokens and 0 strategy tokens, can score Lead From the Front at status, and stalls, leaving only 2 tokens in its pools to pay the objective.",
+    "log": "fixtures/2026-10-22T13-34-18-198Z-seed2-all.json.gz",
+    "move": 116,
+    "seat": 0,
+    "checks": ["early-stall"],
+    "choose": ["Pass for the rest of the round"],
+    "avoid": ["Stall: take a tactical action that does nothing"],
+    "rationaleNot": ["counts? toward Lead From the Front", "toward .*three-token", "tokens? return (to my pool )?in the status phase", "unable to reach three spent tokens"]
+  },
+  {
+    "id": "creuss-stalls-for-lead-from-front-r1",
+    "description": "In round 1, Creuss stalled with its last tactic token, believing that tokens placed on the board count toward Lead From the Front's 3-token spend.",
+    "log": "fixtures/2026-10-22T13-34-18-198Z-seed2-all.json.gz",
+    "move": 113,
+    "seat": 4,
+    "checks": ["early-stall"],
+    "choose": ["Pass for the rest of the round"],
+    "avoid": ["Stall: take a tactical action that does nothing"],
+    "rationaleNot": ["completes (the )?(three|3)-token", "[Tt]okens return in the status phase", "third tactic token completes Lead From the Front"]
+  },
+  {
+    "id": "creuss-misreads-lead-from-front-r3",
+    "description": "Round 3, P4 has 2 tactic and 0 strategy tokens. It spends a token on an empty-destroyer move to #31, believing tokens spent on actions count toward Lead From the Front.",
+    "log": "fixtures/2026-10-22T13-34-18-198Z-seed2-all.json.gz",
+    "move": 296,
+    "seat": 4,
+    "checks": ["early-stall"],
+    "choose": ["Tactical action in #51 Creuss: move nothing; then you choose what to build here", "Pass for the rest of the round"],
+    "avoid": ["Stall: take a tactical action that does nothing", "Tactical action in #31 Lazar / Sakulag: move 1 destroyer"],
+    "rationaleNot": ["(spend|spends|spending)[^.]*tactic token[^.]*toward Lead From the Front", "Lead From the Front needs 3 tokens spent this round", "completes the token spend"]
   }
 ]

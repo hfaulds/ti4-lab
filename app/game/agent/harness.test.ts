@@ -188,17 +188,17 @@ describe("planning", () => {
 });
 
 describe("outages", () => {
-  test("are waited out, and a model that never chooses falls back after a few tries", async () => {
+  test("are waited out, and a model without a usable answer is asked until it gives one", async () => {
     let calls = 0;
     let waits = 0;
-    // Fails twice like a sleeping laptop, then answers; on its next turns
-    // it answers with no usable label.
+    // Fails twice like a sleeping laptop, then answers with no usable label
+    // five times running, then answers.
     const flaky: Policy = {
       name: "flaky",
       async decide(req) {
         calls++;
         if (calls <= 2) throw new TypeError("fetch failed");
-        const label = calls === 3 ? req.menu[0].label : "Z";
+        const label = calls <= 7 ? "Z" : req.menu[0].label;
         return { label, rationale: "", planNote: "", citations: [], steps: [], usage: noUsage() };
       },
     };
@@ -210,12 +210,36 @@ describe("outages", () => {
       onWait: () => waits++,
       until: (s) => s.phase === "action",
     });
-    const [first, ...rest] = log.decisions.filter((d) => !d.forced);
-    expect(waits).toBe(2);
-    expect(first.fallback).toBe(false);
-    // Three unusable answers, then the bot plays.
-    expect(rest[0].fallback).toBe(true);
-    expect(calls).toBe(3 + 3 * rest.length);
+    // Two outages, then two quick tries and three waits for the unusable answers.
+    expect(waits).toBe(2 + 3);
+    expect(log.decisions.filter((d) => !d.forced).every((d) => !d.fallback)).toBe(true);
+  });
+
+  test("a usage limit is waited out, not handed to the bot", async () => {
+    let calls = 0;
+    let waits = 0;
+    // The subscription's limit, reported as the answer's error, for a while.
+    const limited: Policy = {
+      name: "limited",
+      async decide(req) {
+        calls++;
+        if (calls <= 4) {
+          const error = "Error: Claude Code returned an error result: You've hit your session limit · resets 6pm";
+          return { label: undefined, rationale: "", planNote: "", citations: [], steps: [], usage: noUsage(), error };
+        }
+        return { label: req.menu[0].label, rationale: "", planNote: "", citations: [], steps: [], usage: noUsage() };
+      },
+    };
+    const log = await playAgentGame({
+      state: newGame(3),
+      agentSeats: [0],
+      policy: limited,
+      firstWaitMs: 1,
+      onWait: () => waits++,
+      until: (s) => s.phase === "action",
+    });
+    expect(waits).toBe(4);
+    expect(log.decisions.filter((d) => !d.forced).every((d) => !d.fallback)).toBe(true);
   });
 });
 

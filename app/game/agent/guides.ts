@@ -5,6 +5,7 @@
 import { PlayerId } from "~/types";
 import { factions } from "~/data/factionData";
 import type { Expansion } from "~/game/data/types";
+import type { Lesson } from "~/knowledge/lessons";
 import { contentLabel, EXPANSION_NAMES, scopeLabel } from "~/knowledge/scope";
 import { GuideHit, KnowledgeBase, LessonHit } from "~/knowledge/search";
 import { GameState } from "../types";
@@ -71,6 +72,19 @@ export function formatGuideHits(
 
 /** How a cited lesson reads to a spectator, e.g. "Lesson L3: A planet with no ground forces...". */
 export const lessonLabel = (lesson: LessonHit) => `Lesson ${lesson.id}: ${lesson.text}`;
+
+/**
+ * The pinned lessons, for the game block: shown on every decision so they
+ * need no search, and citable like searched ones.
+ */
+export function formatPinnedLessons(lessons: Pick<Lesson, "id" | "text">[]): string {
+  if (lessons.length === 0) return "";
+  return [
+    "## Lessons from your past games",
+    "Heuristics from reviews of your own games, each checked by a human. Weigh them against this board, and cite one by id (e.g. [L3]) when it shapes a choice.",
+    ...lessons.map((l) => `- [${l.id}] ${l.text}`),
+  ].join("\n");
+}
 
 export function formatLessonHits(lessons: LessonHit[]): string {
   if (lessons.length === 0) return "No lessons matched. Try other words.";

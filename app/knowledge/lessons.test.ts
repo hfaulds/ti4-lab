@@ -10,6 +10,8 @@ import {
   Lesson,
   lessonsVersion,
   parseLessons,
+  pinLesson,
+  pinnedLessons,
   retireLesson,
 } from "./lessons";
 import { openKnowledgeBase } from "./search";
@@ -33,7 +35,7 @@ describe("lessons file", () => {
   test("the tracked lessons file is valid", () => {
     const lessons = parseLessons(readFileSync("knowledge/lessons.jsonl", "utf8"));
     expect(lessons.length).toBeGreaterThan(0);
-    expect(lessons.every((l) => l.status === "active")).toBe(true);
+    expect(lessons.some((l) => l.status === "active")).toBe(true);
   });
 
   test("reads lessons back as they were written", () => {
@@ -99,10 +101,32 @@ describe("lessons file", () => {
     expect(() => retireLesson([lesson("L1")], "L1", " ", "2026-11-01")).toThrow("Say why");
   });
 
-  test("the version changes with the active lessons only", () => {
+  test("the version changes with the active lessons only, and with pinning", () => {
     const base = lessonsVersion([lesson("L1")]);
     expect(lessonsVersion([lesson("L1"), lesson("L2", { status: "draft", activated: undefined })])).toBe(base);
     expect(lessonsVersion([lesson("L1", { text: "Something else." })])).not.toBe(base);
+    expect(lessonsVersion([lesson("L1", { pinned: true })])).not.toBe(base);
+  });
+
+  test("pinning and unpinning, and the pinned lessons a game shows", () => {
+    const pinned = pinLesson([lesson("L1"), lesson("L2")], "l1", true);
+    expect(pinned[0].pinned).toBe(true);
+    expect(parseLessons(formatLessons(pinned))).toEqual(pinned);
+    expect("pinned" in pinLesson(pinned, "L1", false)[0]).toBe(false);
+    expect(() => parseLessons(formatLessons([lesson("L1", { pinned: false as unknown as true })]))).toThrow(
+      "pinned must be true or left out",
+    );
+  });
+
+  test("a game shows active pinned lessons that hold for its content", () => {
+    const lessons = [
+      lesson("L1", { pinned: true }),
+      lesson("L2"),
+      lesson("L3", { pinned: true, status: "draft", activated: undefined }),
+      lesson("L4", { pinned: true, scope: { needs: [], voidedBy: ["te"] } }),
+    ];
+    expect(pinnedLessons(lessons, []).map((l) => l.id)).toEqual(["L1", "L4"]);
+    expect(pinnedLessons(lessons, ["pok", "te"]).map((l) => l.id)).toEqual(["L1"]);
   });
 
   test("finds a reviewed decision in either kind of replay log", () => {

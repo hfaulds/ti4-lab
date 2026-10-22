@@ -42,6 +42,8 @@ export type DecisionRequest = {
   searchLessons?: (args: LessonSearchArgs) => { text: string; ids: string[] };
   /** Guide passages (and lessons) searched before asking, with their ids for citing. */
   briefing?: { text: string; ids: string[] };
+  /** Ids of the pinned lessons in the game block, citable without a search. */
+  pinnedLessons?: string[];
   /**
    * Messages and deals with the other players. Absent when there is no
    * table to talk to, in which case the talk tools are not offered.
@@ -102,7 +104,7 @@ Before you choose your next move, write your plan for the rest of this round and
 - what you will build, and which other players' strategy cards are worth a strategy token this round;
 - your technology path: the technologies you are working towards, in the order you will research them. The strongest targets are carrying capacity (unit upgrades such as Carrier II), mobility (Gravity Drive, Light/Wave Deflector, unit upgrades that add move) and your best faction technologies (such as Hacan's Quantum Datahub Node). The technology-skip planets in your slice and within reach decide which colours come cheap, so set the path in your first round and keep it, changing it only when you gain or lose a skip planet. For the next step, say which prerequisites it still needs, which skips cover them, and when you will research it (Technology's primary or secondary, or a free research);
 - threats you will guard against or accept;
-- the standings: who leads, what they could score this round, and how you will deny them (above all, never let the player holding Mecatol Rex take Imperial);
+- the standings: who leads, what they could score this round, and how you will deny them;
 - the planets of your slice you do not yet hold, and when you will take them.
 - any deal worth striking or collecting at the table (the talk tools, when offered, work while you plan).
 
@@ -228,7 +230,7 @@ export class ChatPolicy implements Policy {
       ...TOOLS.slice(1),
     ];
     const allTools = offered.map((tool) => ({ type: "function" as const, function: tool }));
-    const shown = new Set<string>(request.briefing?.ids);
+    const shown = new Set<string>([...(request.briefing?.ids ?? []), ...(request.pinnedLessons ?? [])]);
     const chooseOnly = allTools.filter((tool) => tool.function.name === "choose");
     const usage = noUsage();
     const steps: ToolStep[] = [];
@@ -370,7 +372,7 @@ export class ChatPolicy implements Policy {
       type: "function" as const,
       function: tool,
     }));
-    const shown = new Set<string>(request.briefing?.ids);
+    const shown = new Set<string>([...(request.briefing?.ids ?? []), ...(request.pinnedLessons ?? [])]);
     const usage = noUsage();
     const steps: ToolStep[] = [];
     const maxLookups = this.options.maxLookups ?? MAX_LOOKUPS;

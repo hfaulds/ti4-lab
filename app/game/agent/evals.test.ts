@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { describeTurn } from "./describe";
 import { EvalCase, loadCases, readLog, rebuildDecision, runCase, scanLog, trimLog } from "./evals";
 import { Decision, FirstCandidatePolicy, noUsage, Policy } from "./policy";
+import { readLessons } from "~/knowledge/lessons";
 
 const CASES = "evals/cases.json";
 const SWAY = "evals/fixtures/2026-10-21T16-10-17-691Z-seed5-p0.json.gz";
@@ -30,6 +31,15 @@ describe("eval cases", () => {
     const before = log.decisions.filter((d) => d.player === 0 && d.move < 261).at(-1)!.planNote;
     expect(rebuilt.request.planNote).toBe(plan ?? before);
     expect(rebuilt.request.planNote.length).toBeGreaterThan(0);
+  });
+
+  test("show the pinned lessons as they stand now in the game block", () => {
+    const pinned = { ...readLessons().find((l) => l.id === "L1")!, pinned: true as const, status: "active" as const };
+    const rebuilt = rebuildDecision(readLog(SWAY), 261, 0, [pinned]);
+    expect(rebuilt.request.game).toContain(`## Lessons from your past games`);
+    expect(rebuilt.request.game).toContain(`- [L1] ${pinned.text}`);
+    expect(rebuilt.request.pinnedLessons).toEqual(["L1"]);
+    expect(rebuildDecision(readLog(SWAY), 261, 0).request.game).not.toContain("Lessons from your past games");
   });
 
   test("refuse a move where the seat does not decide", () => {

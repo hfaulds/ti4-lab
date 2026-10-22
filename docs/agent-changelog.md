@@ -22,6 +22,23 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-22: deals are weighed, X-1 is the meta, and points can be swapped
+
+- Version: not yet recorded (routing version 5).
+- Failure: judgment, at the table. Bots kept their word by fixed rules
+  (debts up to 2, truces unless an activation gained more than 6), agents
+  saw no stakes, and the table itself proposed the X-1 deal with every
+  free refresh, as if it were a rule.
+- Change: a record's worth is what deals bring a round times the rounds
+  left (nothing a point from winning); bots keep or break by it, and the
+  agent's turn shows it with what keeping each deal costs. The table no
+  longer proposes X-1 for agents: the prompt and game block call it the
+  current meta, which the bots follow. Agents can swap Support for the
+  Throne with neighbours, answer swaps offered to them, and bots accept
+  swaps that would not put the other a point from winning.
+- Numbers: not measured; an all-agent first-candidate game now has 0
+  deals, as no agent proposes one.
+
 ## 2026-10-22: the system prompt explains the basic rules it left out
 
 - Version: not yet recorded.

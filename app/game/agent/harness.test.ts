@@ -113,7 +113,7 @@ describe("agent harness", () => {
         give: { promissoryNotes: [note] },
         receive: {},
       }),
-    ).toMatch(/trade goods and commodities only/);
+    ).toMatch(/Support for the Throne, only/);
   });
 
   test("the turn description shows no other player's hidden cards", () => {

@@ -34,7 +34,7 @@ import {
 import { lookup, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
 import { CHOICE_PROMPTS, describeChoice, describeMoment, withPromptChoices } from "./choices";
 import { formatPinnedLessons, guideSearch, lessonLabel } from "./guides";
-import { TableTalk, TalkLog } from "./talk";
+import { isSupportSwap, supportSwaps, TableTalk, TalkLog } from "./talk";
 import type { KnowledgeBase } from "~/knowledge/search";
 import { Lesson, pinnedLessons } from "~/knowledge/lessons";
 import { CHECKS_VERSION } from "./checks";
@@ -72,8 +72,9 @@ export function agentBoundaryProblem(
   }
   if (action.type === "PROPOSE_TRANSACTION") {
     const sides = [action.give, action.receive];
-    if (sides.some((s) => s.promissoryNotes?.length || s.actionCards?.length || s.relicFragments?.length)) {
-      return "Agents trade trade goods and commodities only.";
+    const swap = isSupportSwap({ from: player, to: action.to, give: action.give, receive: action.receive });
+    if (!swap && sides.some((s) => s.promissoryNotes?.length || s.actionCards?.length || s.relicFragments?.length)) {
+      return "Agents trade trade goods and commodities, and swap Support for the Throne, only.";
     }
   }
   return undefined;
@@ -89,7 +90,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 4;
+export const ROUTING_VERSION = 5;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -104,7 +105,9 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
     }
     return undefined;
   }
-  if (state.transactions.length > 0) return undefined;
+  // Agents answer points swaps offered to them; the bot answers other trades.
+  const [offer] = state.transactions;
+  if (offer) return seats.includes(offer.to) && isSupportSwap(offer) ? offer.to : undefined;
   const active = state.activePlayer;
   if (active === undefined || !seats.includes(active)) return undefined;
   if (state.phase === "strategy") return active;
@@ -289,8 +292,20 @@ export function buildMenu(
       ? withPromptChoices(state, prompt, ranked.actions)
       : withEverySecondary(state, player, ranked.actions),
   );
+  // A points swap offered to the agent: both answers are its to choose.
+  const [pending] = state.transactions;
+  if (pending?.to === player) {
+    offer([true, false].map((accept) => ({ type: "ANSWER_TRANSACTION" as const, transaction: pending.id, accept })));
+  }
   // With nothing of its own legal, the bot's fallback plays the move.
   if (legal.length === 0) return [];
+  if (!prompt && !pending && state.phase === "action" && state.activePlayer === player && !state.tactical) {
+    offer(
+      supportSwaps(state, player).filter(
+        (swap) => swap.type !== "PROPOSE_TRANSACTION" || (talk?.maySwap(state, player, swap.to) ?? true),
+      ),
+    );
+  }
   // What the bot's reservations and threshold hide comes after its own picks.
   const wider = withWiderChoices(() => scriptedCandidates(state, talk));
   offer(wider?.actions ?? []);

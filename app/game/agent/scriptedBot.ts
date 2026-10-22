@@ -86,7 +86,7 @@ import {
 } from "../engine/technology";
 import { botMove } from "../engine/testing";
 import { effectAnswers } from "../engine/reactions";
-import { TableTalk, worth } from "./talk";
+import { isSupportSwap, TableTalk, worth } from "./talk";
 import { tradePartners } from "./reach";
 import { componentPlays, reactions } from "./reactions";
 import {
@@ -150,7 +150,9 @@ export function scriptedCandidates(
     ? answerPrompt(state, prompt)
     : offer
       ? [
-          ...(acceptsOffer(offer.give, offer.receive, talk?.willPay(state, offer.to, offer.from))
+          ...((isSupportSwap(offer)
+            ? (talk?.acceptsSwap(state, offer.to, offer.from) ?? false)
+            : acceptsOffer(offer.give, offer.receive, talk?.willPay(state, offer.to, offer.from)))
             ? [{ type: "ANSWER_TRANSACTION", transaction: offer.id, accept: true } as const]
             : []),
           { type: "ANSWER_TRANSACTION", transaction: offer.id, accept: false },

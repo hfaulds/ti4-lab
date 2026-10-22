@@ -145,7 +145,7 @@ export function rebuildDecision(log: ReplayLog, move: number, seat: PlayerId): R
     logged,
     drift: (logged?.menu ?? []).map((m) => m.text).filter((text) => !texts.has(text)),
     request: {
-      game: describeGame(gameState, seat),
+      game: describeGame(gameState, seat, log.agentSeats),
       turn: describeTurn(state, seat),
       planNote: plan ?? before?.planNote ?? "",
       menu: menu.map(({ label, text }) => ({ label, text })),

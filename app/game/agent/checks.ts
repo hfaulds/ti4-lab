@@ -53,7 +53,7 @@ export type Check = {
 export type Finding = { check: CheckId; warning: string };
 
 /** Bumped when a check changes, since checks change how the agent plays. */
-export const CHECKS_VERSION = 1;
+export const CHECKS_VERSION = 2;
 
 /** Ground forces left without a ride before a build counts as stranding them. */
 const STRANDED_MIN = 2;
@@ -255,13 +255,11 @@ function earlyStall(state: GameState, seat: PlayerId, action: GameAction) {
     `In round ${state.round} a token is worth more to expansion or production; passing later, or acting now, usually serves better.`;
 }
 
-/** Moves long enough to find any way around a rift, over several turns. */
-const LONG_WAY = 8;
-
 /**
  * Ground forces carried through a gravity rift, where each ship is lost on
- * a roll of 1-3 with what it carries, when a route around it exists (if
- * one that takes another turn).
+ * a roll of 1-3 with what it carries, when a route around it exists this
+ * turn or the next. A way around that takes longer is no real choice: slow
+ * ships would spend turns and tokens creeping around the rift.
  */
 function gravityRiftCargo(state: GameState, seat: PlayerId, action: GameAction) {
   if (action.type !== "ACTIVATE_SYSTEM") return undefined;
@@ -290,7 +288,7 @@ function gravityRiftCargo(state: GameState, seat: PlayerId, action: GameAction) 
       ? { path: move.path, rifts: riftsExited(state, move.path) }
       : findRoute(state, move.from, reach, rules);
     if (!route || route.rifts === 0) continue;
-    const around = findRoute(state, move.from, LONG_WAY, rules);
+    const around = findRoute(state, move.from, 2 * reach, rules);
     if (!around || around.rifts > 0) continue;
     const via = route.path
       .slice(0, -1)
@@ -300,7 +298,9 @@ function gravityRiftCargo(state: GameState, seat: PlayerId, action: GameAction) 
     warnings.push(
       `${plural(cargo, "ground force")} from ${systemRef(state, move.from)} through the gravity rift at ${via.join(" and ")} ` +
         `(each ship has a ${loss}% chance to be lost, with its cargo), when a route around it ` +
-        `${around.path.length - 1 <= reach ? "exists" : `takes ${around.path.length - 1} moves`}`,
+        (around.path.length - 1 <= reach
+          ? "exists"
+          : `takes ${around.path.length - 1} moves, one turn more at your ships' move of ${reach}`),
     );
   }
   return warnings.length ? `Your move carries ${warnings.join("; and ")}.` : undefined;

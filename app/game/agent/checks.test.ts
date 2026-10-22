@@ -194,8 +194,18 @@ describe("gravity rift cargo", () => {
   test("fires for ground forces carried through a rift with a way around", () => {
     const { state, menu, played } = fixture("2026-10-21T21-07-44-470Z-seed2-all.json.gz", 477, 4);
     const [warning] = fired(state, 4, played.action, "gravity-rift-cargo");
-    expect(warning).toMatch(/carries 1 ground force from #51 through the gravity rift at #41 .* takes 3 moves/);
+    expect(warning).toMatch(
+      /carries 1 ground force from #51 through the gravity rift at #41 .* takes 3 moves, one turn more at your ships' move of 2/,
+    );
     const others = menu.filter((c) => c !== played && !c.text.includes("gravity rift"));
     for (const option of others) expect(fired(state, 4, option.action, "gravity-rift-cargo")).toEqual([]);
+  });
+
+  test("does not fire when the way around takes more than one more turn", () => {
+    // Round 1, Jol-Nar's move-1 carriers can reach #37 only through the rift
+    // at #41; going around takes 3 moves, three turns at move 1.
+    const { state, played } = fixture("2026-10-22T13-31-37-796Z-seed4-all.json.gz", 60, 3);
+    expect(played.text).toContain("via the gravity rift");
+    expect(fired(state, 3, played.action, "gravity-rift-cargo")).toEqual([]);
   });
 });

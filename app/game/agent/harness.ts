@@ -140,6 +140,9 @@ export const ROUTING_VERSION = 8;
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
   if (state.phase === "finished") return undefined;
   const [prompt] = openPrompts(state);
+  // In the agenda phase, a debt asked for is answered before anything else.
+  const [asked] = state.transactions;
+  if (asked && state.phase === "agenda") return seats.includes(asked.to) ? asked.to : undefined;
   if (prompt) {
     if (!seats.includes(prompt.player)) return undefined;
     if (AGENT_PROMPTS.has(prompt.kind)) return prompt.player;
@@ -352,7 +355,9 @@ export function buildMenu(
       legal.push(action);
     }
   };
-  const [prompt] = openPrompts(state);
+  // A debt asked for in the agenda phase is answered before the open prompt.
+  const [open] = openPrompts(state);
+  const prompt = open && !(state.phase === "agenda" && state.transactions.length > 0) ? open : undefined;
   const step = prompt ? undefined : choiceStep(state, player);
   offer(
     prompt && CHOICE_PROMPTS.has(prompt.kind)
@@ -821,7 +826,9 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
     let action: GameAction;
     let note: MoveNote | undefined;
 
-    const seat = agentToMove(state, agentSeats);
+    // In the agenda phase the table asks for the debts that are due (see talk.ts).
+    const collect = talk.agendaCollection(state);
+    const seat = collect ? undefined : agentToMove(state, agentSeats);
     // A move chosen with its activation is played when the ships move.
     const repositioned = seat !== undefined ? pendingMove(state, seat) : undefined;
     const menu: Candidate[] = repositioned
@@ -1055,7 +1062,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
       note = moveNote(record);
       options.onDecision?.(record, state);
     } else {
-      const scripted = scriptedMove(state, talk);
+      const scripted = collect ?? scriptedMove(state, talk);
       if (!scripted) break;
       player = scripted.player;
       action = scripted.action;

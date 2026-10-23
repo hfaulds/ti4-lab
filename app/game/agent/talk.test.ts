@@ -342,6 +342,57 @@ describe("points swaps", () => {
   });
 });
 
+describe("debts in the agenda phase", () => {
+  /** An agenda phase in round 2 with P_b owing P_a 1 trade good due now, the two not neighbours. */
+  const setup = () => {
+    const base = advance(newGame(1), (s) => s.phase === "action");
+    const [a] = base.seating;
+    const b = base.seating.find((id) => id !== a && !neighborsOf(base, a).includes(id))!;
+    const state: GameState = {
+      ...structuredClone(base),
+      phase: "agenda",
+      agenda: { number: 1, votes: [], voted: [], step: "start" },
+      prompts: [],
+      transactions: [],
+    };
+    state.players[b].tradeGoods = 2;
+    const talk = new TableTalk();
+    const deal = talk.propose(state, a, b, "1 trade good", { payment: { from: b, to: a, amount: 1 } }, state.round);
+    talk.accept(state, deal.id, b);
+    return { state, talk, deal, a, b };
+  };
+
+  test("the table asks for a due debt once, even from a player who is not a neighbour, and a bot pays", () => {
+    const { state, talk, deal, a, b } = setup();
+    const ask = talk.agendaCollection(state)!;
+    expect(ask).toMatchObject({ player: a, action: { type: "PROPOSE_TRANSACTION", to: b, give: {}, receive: { tradeGoods: 1 } } });
+    talk.observe(state, ask.player, ask.action);
+    const asked = play(state, ask.player, ask.action);
+    expect(talk.agendaCollection(asked)).toBeUndefined();
+    const answer = scriptedCandidates(asked, talk)!;
+    expect(answer.player).toBe(b);
+    expect(answer.actions[0]).toMatchObject({ type: "ANSWER_TRANSACTION", accept: true });
+    talk.observe(asked, b, answer.actions[0]);
+    play(asked, b, answer.actions[0]);
+    expect(deal).toMatchObject({ status: "kept", paid: 1 });
+  });
+
+  test("an agent debtor answers before any prompt, and a debt it declines breaks rather than lapses", () => {
+    const { state, talk, deal, a, b } = setup();
+    const ask = talk.agendaCollection(state)!;
+    talk.observe(state, ask.player, ask.action);
+    const asked = play(state, ask.player, ask.action);
+    expect(agentToMove(asked, [b])).toBe(b);
+    const decline = buildMenu(asked, b, new TableTalk([b])).find((c) => c.text.startsWith("Decline"))!;
+    talk.observe(asked, b, decline.action);
+    const after = play(asked, b, decline.action);
+    talk.settle(after);
+    talk.settle({ ...after, round: after.round + 1 });
+    expect(deal).toMatchObject({ status: "broken", by: b });
+    void a;
+  });
+});
+
 describe("chat policy talk", () => {
   test("offers the talk tools, and talking does not end the decision", async () => {
     const replies = [

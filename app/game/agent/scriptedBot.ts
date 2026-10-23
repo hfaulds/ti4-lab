@@ -139,16 +139,19 @@ export function scriptedCandidates(
 ): { player: PlayerId; actions: GameAction[] } | undefined {
   if (state.phase === "finished") return undefined;
   const [prompt] = openPrompts(state);
-  const [offer] = state.transactions;
-  const player = prompt
-    ? prompt.player
+  const [pending] = state.transactions;
+  // In the agenda phase a debt asked for is answered before the prompts.
+  const ask = prompt && pending && state.phase === "agenda" ? undefined : prompt;
+  const offer = ask ? undefined : pending;
+  const player = ask
+    ? ask.player
     : offer
       ? offer.to
       : state.activePlayer;
   if (player === undefined) return undefined;
 
-  const candidates: GameAction[] = prompt
-    ? answerPrompt(state, prompt)
+  const candidates: GameAction[] = ask
+    ? answerPrompt(state, ask)
     : offer
       ? [
           ...((isSupportSwap(offer)

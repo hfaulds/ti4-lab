@@ -22,6 +22,26 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: why X-1 is the meta, and debts collected in the agenda phase
+
+- Version: routing changed (agenda-phase trades come before prompts).
+- Failure: none observed; from the user. X-1 is the meta because the
+  refresh otherwise costs a strategy token, worth 3 influence; feeding one
+  player a trade good from each neighbour adds up later; and since every
+  player counts as every other's neighbour for trades in the agenda phase,
+  some tables give X-1 to everyone in round 1 and collect from
+  non-neighbours once the custodians are taken. The table could not
+  collect then: nobody traded in the agenda phase, and a debt between
+  non-neighbours lapsed.
+- Change: the prompt explains the meta and the agenda-phase rule; lesson
+  L20 (the user's, active and pinned) on paying X-1 later in the game. At
+  the start of each agenda phase the table asks each debtor for what is
+  due on its creditor's behalf; the debtor (agent or bot) accepts or
+  declines, before any prompt; a debtor asked had its chance, so a declined
+  debt breaks rather than lapses.
+- Numbers: in a full first-candidate game (seed 2) the table asked for 3
+  debts in agenda phases and all 3 were paid; 0 fallbacks, 0 broken deals.
+
 ## 2026-10-23: commodities, unit upgrade paths, and swaps held for later
 
 - Version: bot version 11 (bots swap from round 3).

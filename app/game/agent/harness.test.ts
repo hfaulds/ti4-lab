@@ -15,6 +15,7 @@ import {
   playAgentGame,
 } from "./harness";
 import { TableTalk } from "./talk";
+import { describeComponent } from "./choices";
 import { ChatPolicy, DecisionRequest, FirstCandidatePolicy, noUsage, Policy } from "./policy";
 import { scriptedMove, secondarySkipReason } from "./scriptedBot";
 import { setupFor } from "./setups";
@@ -287,6 +288,107 @@ describe("stalling", () => {
       expect(decision.stall!.chosen).toBe(decision.stall!.menu.at(-1)!.label);
     }
     expect(asked).toBe(stalled.length);
+  });
+});
+
+describe("component actions", () => {
+  /** Seat 0 at the start of its first action-phase turn, holding these action cards. */
+  const holding = (cards: string[]) => {
+    const state = structuredClone(
+      advance(newGame(3), (s) => s.phase === "action" && s.activePlayer === 0 && s.prompts.length === 0),
+    );
+    state.players[0].actionCards = cards;
+    return state;
+  };
+
+  test("every card the seat can play is offered, as one option leading to a choice of which", () => {
+    const state = holding(["plague", "insub", "spy", "mining_initiative"]);
+    const menu = buildMenu(state, 0);
+    expect(menu[0].action).toEqual(scriptedMove(state)!.action);
+    const grouped = menu.filter((m) => m.components);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].text).toMatch(/^Use a card or ability as your action/);
+    const plays = [...menu.map((m) => m.action), ...grouped[0].components!];
+    const cards = new Set(plays.flatMap((a) => (a.type === "PLAY_ACTION_CARD" ? [a.card] : [])));
+    expect([...cards].sort()).toEqual(["insub", "mining_initiative", "plague", "spy"]);
+    for (const action of grouped[0].components!) {
+      expect(agentBoundaryProblem(state, 0, action)).toBeUndefined();
+      expect(play(state, 0, action)).toBeDefined();
+      // None of them is already on the main menu.
+      expect(menu.some((m) => !m.components && JSON.stringify(m.action) === JSON.stringify(action))).toBe(false);
+    }
+  });
+
+  test("each play says what it is, whom it targets and what the card does", () => {
+    const state = holding(["spy"]);
+    const [spy] = buildMenu(state, 0).find((m) => m.components)!.components!;
+    expect(describeComponent(state, 0, spy)).toMatch(
+      /^Play Spy \(action card\) as your action targeting P\d .*: Choose 1 player/,
+    );
+  });
+
+  test("the agent chooses which play in a second menu, and the log keeps it", async () => {
+    const state = holding(["plague", "insub", "spy", "mining_initiative"]);
+    let asked = 0;
+    // Takes the component action option whenever offered, and the last play listed.
+    const player: Policy = {
+      name: "card player",
+      async decide(request) {
+        const use = request.menu.find((m) => m.text.startsWith("Use a card or ability"));
+        const second = request.menu.every((m) => m.text.startsWith("Play "));
+        if (second) asked++;
+        return {
+          label: (use ?? (second ? request.menu.at(-1)! : request.menu[0])).label,
+          rationale: "Playing a card.",
+          planNote: "",
+          citations: [],
+          steps: [],
+          usage: noUsage(),
+        };
+      },
+    };
+    const log = await playAgentGame({ state, agentSeats: [0], policy: player, until: (s) => s.round > 1 });
+    const used = log.decisions.filter((d) => d.component);
+    expect(used.length).toBeGreaterThan(0);
+    expect(asked).toBe(used.length);
+    for (const decision of used) {
+      expect(decision.component!.chosen).toBe(decision.component!.menu.at(-1)!.label);
+      expect(moveNote(decision)!.chosen).toMatch(/Chose: Play /);
+    }
+  });
+});
+
+describe("strategy card primaries", () => {
+  test("offer other ways to play each card after the planner's own, all legal", () => {
+    let state = newGame(4);
+    const variants = new Map<string, number>();
+    for (let i = 0; i < 3000 && state.round <= 3; i++) {
+      const seat = state.activePlayer;
+      const ownTurn =
+        seat !== undefined &&
+        state.phase === "action" &&
+        !state.tactical &&
+        state.actionsThisTurn === 0 &&
+        state.prompts.length === 0 &&
+        state.transactions.length === 0;
+      if (ownTurn) {
+        const menu = buildMenu(state, seat);
+        expect(menu[0].action).toEqual(scriptedMove(state)!.action);
+        const primaries = menu.flatMap((m, at) => (m.action.type === "STRATEGIC_ACTION" ? [{ at, action: m.action }] : []));
+        // The ways to play a card sit together on the menu.
+        if (primaries.length > 0) expect(primaries.at(-1)!.at - primaries[0].at).toBe(primaries.length - 1);
+        for (const { action } of primaries) {
+          expect(play(state, seat, action)).toBeDefined();
+          if (action.type === "STRATEGIC_ACTION") {
+            variants.set(action.payload.card, Math.max(variants.get(action.payload.card) ?? 0, primaries.length));
+          }
+        }
+      }
+      const move = scriptedMove(state)!;
+      state = play(state, move.player, move.action);
+    }
+    // The planner offers two or three; the menu offers more for most cards.
+    expect([...variants.values()].filter((n) => n > 3).length).toBeGreaterThanOrEqual(4);
   });
 });
 

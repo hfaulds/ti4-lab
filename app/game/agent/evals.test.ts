@@ -24,7 +24,11 @@ describe("eval cases", () => {
     const log = readLog(SWAY);
     const rebuilt = rebuildDecision(log, 261, 0);
     expect(rebuilt.request.turn).toBe(describeTurn(rebuilt.state, 0));
-    expect(rebuilt.request.menu.map((m) => m.text)).toEqual(rebuilt.logged!.menu.map((m) => m.text));
+    // Menus have grown since the game was played (ROUTING_VERSION 6 offers
+    // more ways to use a card); what was offered then is still offered, in order.
+    const now = rebuilt.request.menu.map((m) => m.text);
+    const then = rebuilt.logged!.menu.map((m) => m.text);
+    expect(now.filter((text) => then.includes(text))).toEqual(then);
     expect(rebuilt.drift).toEqual([]);
     // The plan written for this decision, or else the last one before it.
     const plan = rebuilt.logged!.steps.find((s) => s.tool === "plan")?.result;

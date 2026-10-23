@@ -393,7 +393,11 @@ These are for steering, not proof; a batch of 20 games is noisy.
    something, its menu lists each play the engine accepts, with targets,
    and Pass; on a vote it can abstain, or vote for each outcome with the
    fewest planets that would lead or with all of them. Windows with
-   nothing usable stay with the bot.
+   nothing usable stay with the bot. On its own turn it may use any
+   component action the engine accepts, not only the planner's (several
+   are one menu option leading to a second menu), and each base-game
+   strategy card's primary is offered in up to 6 more ways than the
+   planner's (`primaryChoices` in `scriptedBot.ts`).
 6. **Stronger bot.** Fighting back for lost planets, a deliberate plan for
    Mecatol and Imperial, and spending idle tactic tokens. A stronger
    opponent makes the agent's wins mean more and gives it better menu

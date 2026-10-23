@@ -22,6 +22,27 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: every component action, and more ways to play each primary
+
+- Version: not yet recorded (routing version 6).
+- Failure: menu missing the right move. An audit found the agent could use
+  a component action (action card, faction ability, technology, promissory
+  note, leader or relic marked ACTION) only when the planner chose one, and
+  could play a strategy card's primary only in the planner's two or three
+  ways: Diplomacy never locked a system, Politics never gave the speaker
+  away, Trade refreshed only the planner's partners.
+- Change: on its turn the menu offers every component action the engine
+  accepts, with its targets (`componentChoices` in choices.ts; payments and
+  units as the planner would play them, and the line says so); one or two go
+  straight on the menu, more are one option leading to a second menu, like
+  stalling. Base-game primaries get up to 6 more ways each, next to the
+  planner's (`primaryChoices` in scriptedBot.ts): Leadership's amount and
+  pools, Diplomacy's system, Politics' speaker, Construction's sites, Trade's
+  free players, Warfare's token and pool, Technology's research. Leadership's
+  and Construction's secondaries offer more pools and sites. The system
+  prompt no longer says the planner chooses component actions.
+- Numbers: not measured.
+
 ## 2026-10-23: the agent moves its own ships, and can write its own move
 
 - Version: not yet recorded (routing version 6).

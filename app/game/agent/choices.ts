@@ -20,14 +20,16 @@ import {
   UnitType,
 } from "../data";
 import { GameAction } from "../actions";
-import { EffectTargets, GameState, Prompt, Reaction, WindowId } from "../types";
+import { EffectTargets, GameState, Prompt, Reaction, WindowContext, WindowId } from "../types";
 import { agendaOutcomes, playerByName, tallyVotes } from "../engine/agenda";
 import { controlledPlanets, planetInfluence, planetResources } from "../engine/board";
 import { victoryPoints } from "../engine/control";
 import { openPrompts, totalUnits } from "../engine/helpers";
 import { applyAction } from "../engine/index";
-import { effectFor, reactionAction, reactionName } from "../engine/reactions";
+import { componentActions, effectFor, reactionAction, reactionName } from "../engine/reactions";
+import { researchableTechnologies } from "../engine/technology";
 import { playerLabel, systemLabel } from "./describe";
+import { componentPlays } from "./reactions";
 
 /** Prompts the agent answers when they hold more than one real choice. */
 export const CHOICE_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
@@ -103,11 +105,10 @@ const unique = <T>(values: (T | undefined)[]) =>
 function targetValues(
   state: GameState,
   id: PlayerId,
-  prompt: Window,
+  context: WindowContext,
   reaction: Reaction,
   kind: keyof EffectTargets,
 ): EffectTargets[] | undefined {
-  const context = prompt.context;
   const player = state.players[id];
   switch (kind) {
     case "player": {
@@ -174,7 +175,7 @@ function windowChoices(state: GameState, prompt: Window): GameAction[] {
     const name = reactionName(reaction);
     // A rider's reward goes where the engine would put it; only the prediction matters.
     const kinds = name.endsWith(" Rider") ? ["outcome" as const] : effectFor(reaction)?.targets ?? [];
-    const values = kinds.map((kind) => targetValues(state, id, prompt, reaction, kind));
+    const values = kinds.map((kind) => targetValues(state, id, prompt.context, reaction, kind));
     if (values.some((v) => v === undefined || v.length === 0)) continue;
     let combos: EffectTargets[] = [{}];
     for (const options of values as EffectTargets[][]) {
@@ -190,6 +191,202 @@ function windowChoices(state: GameState, prompt: Window): GameAction[] {
     }
   }
   return actions;
+}
+
+// --- Component actions ----------------------------------------------------------
+
+/** Target sets tried per component action: more than in a window, with no context to narrow them. */
+const MAX_COMPONENT_TRIES = 40;
+/** Plays offered on one menu of component actions. */
+export const MAX_COMPONENTS = 12;
+
+/**
+ * Choices the menu cannot enumerate, in words: a card needing one is
+ * offered with the planner's choice.
+ */
+const PLANNER_CHOICES: Partial<Record<keyof EffectTargets, string>> = {
+  payment: "the payment",
+  planets: "the planets exhausted",
+  units: "the units",
+  production: "what to build",
+  pools: "the command pools",
+  fragments: "the relic fragments",
+  cards: "the cards",
+  transfers: "the units moved",
+  systems: "the systems",
+  choice: "the option",
+};
+
+/** Planets a component action could name: the player's best, then other players' best. */
+function anyPlanets(state: GameState, id: PlayerId) {
+  const byValue = (a: string, b: string) => planetValue(state, b) - planetValue(state, a) || a.localeCompare(b);
+  const named = Object.values(state.planets).filter((p) => p.controller !== undefined);
+  const own = named.filter((p) => p.controller === id).map((p) => p.name).sort(byValue);
+  const theirs = named.filter((p) => p.controller !== id).map((p) => p.name).sort(byValue);
+  return [...own.slice(0, 3), ...theirs.slice(0, 5)];
+}
+
+/**
+ * Values worth trying for one kind of target of a component action, where
+ * no window says what is going on: the player's own things and other
+ * players' alike, since an action card may aim at either.
+ */
+function componentTargetValues(
+  state: GameState,
+  id: PlayerId,
+  reaction: Reaction,
+  kind: keyof EffectTargets,
+): EffectTargets[] | undefined {
+  const player = state.players[id];
+  const systems = Object.values(state.systems).filter((s) => s.onBoard);
+  switch (kind) {
+    case "planet":
+      return anyPlanets(state, id).map((planet) => ({ planet }));
+    case "system":
+      return unique([
+        ...systems.filter((s) => totalUnits(s.space[id]) > 0).map((s) => s.key),
+        ...systems.filter((s) => s.commandTokens.includes(id)).map((s) => s.key),
+        player.home,
+        ...systems
+          .filter((s) => Object.keys(s.space).some((p) => Number(p) !== id && totalUnits(s.space[Number(p)]) > 0))
+          .map((s) => s.key),
+      ])
+        .slice(0, 8)
+        .map((system) => ({ system }));
+    case "technology": {
+      const theirs = state.seating.flatMap((p) => (p === id ? [] : state.players[p].technologies));
+      const open = researchableTechnologies(state, id).map((t) => t.id);
+      return unique([...theirs.filter((t) => open.includes(t)), ...open])
+        .slice(0, 8)
+        .map((technology) => ({ technology }));
+    }
+    case "card":
+      // Laws to repeal, strategy cards, action cards to discard, technologies to give up.
+      return unique([
+        ...state.laws.map((l) => l.id),
+        ...player.strategyCards.map((c) => c.id),
+        ...player.actionCards,
+        ...player.technologies,
+      ])
+        .slice(0, 10)
+        .map((card) => ({ card }));
+    default:
+      return targetValues(state, id, {}, reaction, kind);
+  }
+}
+
+const sameAction = (a: GameAction, b: GameAction) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The planner's targets for a component action, if it has any. */
+function plannerTargets(state: GameState, id: PlayerId, reaction: Reaction) {
+  try {
+    return effectFor(reaction)?.bot?.(state, id, {});
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Every component action the player can use on its turn now (action
+ * cards, faction abilities, technologies, promissory notes, leaders and
+ * relics marked ACTION), each with the target sets the engine accepts:
+ * the planner's plays first, then every target it can name. Ones whose
+ * choices cannot be enumerated (payments, units) are offered as the
+ * planner would play them. One play of each card comes before a second of
+ * any, so a long list still shows every card.
+ */
+export function componentChoices(state: GameState, id: PlayerId): GameAction[] {
+  const planned = componentPlays(state, id);
+  const perReaction: GameAction[][] = [];
+  for (const reaction of componentActions(state, id)) {
+    const plays: GameAction[] = [];
+    const keep = (action: GameAction) => {
+      if (plays.length >= MAX_PER_REACTION || plays.some((p) => sameAction(p, action))) return;
+      if (settles(state, id, action)) plays.push(action);
+    };
+    const own = (action: GameAction) => {
+      const play = playOf(action);
+      return !!play && sameAction(action, reactionAction(reaction, play.targets));
+    };
+    for (const action of planned.filter(own)) keep(action);
+    const suggested = plannerTargets(state, id, reaction);
+    if (suggested) keep(reactionAction(reaction, suggested));
+    const kinds = effectFor(reaction)?.targets ?? [];
+    const values = kinds.map((kind) => componentTargetValues(state, id, reaction, kind));
+    if (values.every((v) => v !== undefined && v.length > 0)) {
+      // Best values of every kind first, so the plays kept differ in more than their last choice.
+      let combos: { targets: EffectTargets; rank: number }[] = [{ targets: {}, rank: 0 }];
+      for (const options of values as EffectTargets[][]) {
+        combos = combos.flatMap((combo) =>
+          options.map((option, i) => ({ targets: { ...combo.targets, ...option }, rank: combo.rank + i })),
+        );
+      }
+      combos.sort((a, b) => a.rank - b.rank);
+      for (const { targets } of combos.slice(0, MAX_COMPONENT_TRIES)) {
+        if (plays.length >= MAX_PER_REACTION) break;
+        keep(reactionAction(reaction, targets));
+      }
+    }
+    perReaction.push(plays);
+  }
+  const ordered: GameAction[] = [];
+  for (let round = 0; round < MAX_PER_REACTION; round++) {
+    for (const plays of perReaction) if (plays[round]) ordered.push(plays[round]);
+  }
+  return ordered.slice(0, MAX_COMPONENTS);
+}
+
+/** The card, ability or note an action plays, and its targets, if it plays one. */
+function playOf(action: GameAction): { reaction: Reaction; targets?: EffectTargets } | undefined {
+  switch (action.type) {
+    case "PLAY_ACTION_CARD":
+      return { reaction: { kind: "actionCard", id: action.card }, targets: action.targets };
+    case "USE_ABILITY":
+      return {
+        reaction: action.source ? { kind: action.source, id: action.ability } : { kind: "ability", id: action.ability },
+        targets: action.targets,
+      };
+    case "PLAY_PROMISSORY_NOTE":
+      return { reaction: { kind: "promissoryNote", id: action.note, owner: action.owner }, targets: action.targets };
+    default:
+      return undefined;
+  }
+}
+
+const reactionOf = (action: GameAction) => playOf(action)?.reaction;
+
+/**
+ * Menu text for a component action on the player's own turn, or undefined
+ * for any other move: what it is, its targets and its text, and which
+ * choices the planner made for it.
+ */
+export function describeComponent(state: GameState, seat: PlayerId, action: GameAction): string | undefined {
+  if (openPrompts(state).length > 0 || state.activePlayer !== seat) return undefined;
+  const play = playOf(action);
+  if (!play) return undefined;
+  const { reaction, targets } = play;
+  const planner = (effectFor(reaction)?.targets ?? [])
+    .map((kind) => PLANNER_CHOICES[kind])
+    .filter((words): words is string => !!words);
+  return (
+    `Play ${reactionName(reaction)} (${reactionKind(reaction)}) as your action${targetsText(state, targets)}: ` +
+    reactionText(state, reaction) +
+    (planner.length ? ` (The planner chooses ${planner.join(" and ")}, as it would play it.)` : "")
+  );
+}
+
+/** The one main-menu option that stands for several component actions. */
+export function componentChoice(plays: GameAction[]) {
+  const names = unique(
+    plays.map((a) => {
+      const reaction = reactionOf(a);
+      return reaction && `${reactionName(reaction)} (${reactionKind(reaction)})`;
+    }),
+  );
+  return (
+    `Use a card or ability as your action (a component action); you then choose which, from ${plays.length} ` +
+    `plays of: ${names.join(", ")}`
+  );
 }
 
 // --- Agenda -----------------------------------------------------------------------
@@ -355,6 +552,7 @@ function targetsText(state: GameState, targets: EffectTargets | undefined) {
     targets.unit ? `choosing a ${UNIT_NAMES[targets.unit] ?? targets.unit}` : "",
     targets.amount !== undefined ? `amount ${targets.amount}` : "",
     targets.choice ? `choosing ${targets.choice}` : "",
+    targets.card ? `naming ${cardLabel(targets.card)}` : "",
   ].filter(Boolean);
   return parts.length > 0 ? ` ${parts.join(", ")}` : "";
 }

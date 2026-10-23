@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 import { GameState } from "../types";
 import { openPrompts } from "../engine/helpers";
 import { play, testGame } from "../engine/testing";
-import { agentToMove, buildMenu, playAgentGame } from "./harness";
-import { describeMoment } from "./choices";
+import { applyAction } from "../engine/index";
+import { componentActions } from "../engine/reactions";
+import { agentBoundaryProblem, agentToMove, buildMenu, playAgentGame } from "./harness";
+import { componentChoices, describeComponent, describeMoment } from "./choices";
 import { TableTalk } from "./talk";
 import { FirstCandidatePolicy } from "./policy";
 import { scriptedMove } from "./scriptedBot";
@@ -125,4 +127,34 @@ describe("reactions and votes", () => {
     },
     300_000,
   );
+});
+
+describe("component actions", () => {
+  test("in a Prophecy of Kings game, every play offered on a turn is legal, leaders' among them", () => {
+    let state = testGame({ seed: 7, expansions: ["pok"], ...setupFor(7) });
+    const kinds = new Set<string>();
+    for (let i = 0; i < 3000 && state.round <= 3; i++) {
+      const seat = state.activePlayer;
+      if (
+        seat !== undefined &&
+        state.phase === "action" &&
+        !state.tactical &&
+        state.actionsThisTurn === 0 &&
+        openPrompts(state).length === 0 &&
+        state.transactions.length === 0
+      ) {
+        const plays = componentChoices(state, seat);
+        expect(plays.length).toBeLessThanOrEqual(componentActions(state, seat).length * 4);
+        for (const action of plays) {
+          expect(agentBoundaryProblem(state, seat, action)).toBeUndefined();
+          expect(applyAction(state, seat, action).ok).toBe(true);
+          kinds.add(action.type === "USE_ABILITY" ? (action.source ?? "ability") : action.type);
+          expect(describeComponent(state, seat, action)).toMatch(/^Play .+ as your action/);
+        }
+      }
+      const move = scriptedMove(state)!;
+      state = play(state, move.player, move.action);
+    }
+    expect(kinds.has("leader")).toBe(true);
+  });
 });

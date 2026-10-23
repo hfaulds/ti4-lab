@@ -34,7 +34,8 @@ import {
 import { lookup, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
 import { CHOICE_PROMPTS, describeChoice, describeMoment, withPromptChoices } from "./choices";
 import { formatPinnedLessons, guideSearch, lessonLabel } from "./guides";
-import { TableTalk, TalkLog } from "./talk";
+import { supportSwaps, TableTalk, TalkLog } from "./talk";
+import { composeTrade, offerText, tradePartnersNow, tradeSection, TradeArgs } from "./trades";
 import type { KnowledgeBase } from "~/knowledge/search";
 import { Lesson, pinnedLessons } from "~/knowledge/lessons";
 import { CHECKS_VERSION } from "./checks";
@@ -70,11 +71,10 @@ export function agentBoundaryProblem(
       return "Objectives the engine cannot check may not be claimed.";
     }
   }
-  if (action.type === "PROPOSE_TRANSACTION") {
-    const sides = [action.give, action.receive];
-    if (sides.some((s) => s.promissoryNotes?.length || s.actionCards?.length || s.relicFragments?.length)) {
-      return "Agents trade trade goods and commodities only.";
-    }
+  // Any note may change hands (the engine allows one from each side), but
+  // another player's action cards are hidden, so an agent cannot name them.
+  if (action.type === "PROPOSE_TRANSACTION" && action.receive.actionCards?.length) {
+    return "Agents cannot ask for action cards: the other player's hand is hidden.";
   }
   return undefined;
 }
@@ -89,7 +89,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 4;
+export const ROUTING_VERSION = 6;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -104,7 +104,9 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
     }
     return undefined;
   }
-  if (state.transactions.length > 0) return undefined;
+  // Agents answer every trade offered to them.
+  const [offer] = state.transactions;
+  if (offer) return seats.includes(offer.to) ? offer.to : undefined;
   const active = state.activePlayer;
   if (active === undefined || !seats.includes(active)) return undefined;
   if (state.phase === "strategy") return active;
@@ -123,6 +125,8 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
 const MAX_ACTIVATIONS = 6;
 const MAX_CANDIDATES = 12;
 const LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/** The logged label of a trade the agent wrote itself rather than picked from the menu. */
+export const OWN_TRADE = "Trade";
 
 export type Candidate = MenuEntry & {
   action: GameAction;
@@ -289,8 +293,20 @@ export function buildMenu(
       ? withPromptChoices(state, prompt, ranked.actions)
       : withEverySecondary(state, player, ranked.actions),
   );
+  // A trade offered to the agent: both answers are its to choose, the bot's first.
+  const [pending] = state.transactions;
+  if (pending?.to === player) {
+    offer([true, false].map((accept) => ({ type: "ANSWER_TRANSACTION" as const, transaction: pending.id, accept })));
+  }
   // With nothing of its own legal, the bot's fallback plays the move.
   if (legal.length === 0) return [];
+  if (!prompt && !pending && state.phase === "action" && state.activePlayer === player && !state.tactical) {
+    offer(
+      supportSwaps(state, player).filter(
+        (swap) => swap.type !== "PROPOSE_TRANSACTION" || (talk?.maySwap(state, player, swap.to) ?? true),
+      ),
+    );
+  }
   // What the bot's reservations and threshold hide comes after its own picks.
   const wider = withWiderChoices(() => scriptedCandidates(state, talk));
   offer(wider?.actions ?? []);
@@ -314,6 +330,44 @@ export function buildMenu(
       : { text: describeChoice(state, player, action) ?? describeAction(state, player, action) }),
     action,
   }));
+}
+
+/**
+ * The trades the agent may write itself at this decision: at the start of
+ * its own action-phase turn (where the menu offers points swaps), with the
+ * players the engine lets it trade with now and who have not declined
+ * too many of its offers this round. `check` turns a trade argument into
+ * the move, held to the same rules as any menu option: the agent's
+ * boundary and the engine's.
+ */
+export function ownTrades(state: GameState, seat: PlayerId, talk?: TableTalk) {
+  const ownTurn =
+    openPrompts(state).length === 0 &&
+    state.transactions.length === 0 &&
+    state.phase === "action" &&
+    state.activePlayer === seat &&
+    !state.tactical;
+  if (!ownTurn) return undefined;
+  const partners = tradePartnersNow(state, seat).filter((id) => talk?.mayOffer(state, seat, id) ?? true);
+  if (partners.length === 0) return undefined;
+  const check = (args: TradeArgs): { action: GameAction; text: string } | { error: string } => {
+    if (talk && !talk.mayOffer(state, seat, args.to)) {
+      return { error: `P${args.to} has declined enough of your offers this round.` };
+    }
+    const composed = composeTrade(state, seat, args);
+    if ("error" in composed) return composed;
+    const action = composed.action;
+    if (action.type !== "PROPOSE_TRANSACTION") return { error: "Not a trade." };
+    if (JSON.stringify(action.give) === "{}" && JSON.stringify(action.receive) === "{}") {
+      return { error: "That trade has nothing in it." };
+    }
+    const problem = agentBoundaryProblem(state, seat, action);
+    if (problem) return { error: problem };
+    const result = applyAction(state, seat, action);
+    if (!result.ok) return { error: result.error };
+    return { action, text: offerText(state, action.to, action.give, action.receive) };
+  };
+  return { partners, check };
 }
 
 /**
@@ -586,9 +640,12 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
             : undefined;
         if (briefing) briefed.add(key);
         const position = [describeTurn(state, seat), describeMoment(state, seat)].filter(Boolean).join("\n\n");
+        const trades = ownTrades(state, seat, talk);
+        const trading = trades ? tradeSection(state, seat, trades.partners) : "";
         const request = {
           game: games.get(seat)!,
-          turn: position + talk.describeFor(state, seat),
+          turn: position + talk.describeFor(state, seat) + trading,
+          ...(trades ? { trade: trades.check } : {}),
           planNote: planNotes.get(seat) ?? "",
           menu: menu.map(({ label, text }) => ({ label, text })),
           lookup: (args: Parameters<typeof lookup>[1]) => lookup(state, args),
@@ -621,11 +678,11 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
             request.briefing = undefined;
           }
           // Whatever was said or agreed while planning shows when deciding.
-          request.turn = position + talk.describeFor(state, seat);
+          request.turn = position + talk.describeFor(state, seat) + trading;
         }
         const decided = await untilAnswered(
           () => policy.decide(request),
-          (answer) => menu.some((c) => c.label === answer.label),
+          (answer) => !!answer.trade || menu.some((c) => c.label === answer.label),
           persist,
         );
         decision = decided.answer;
@@ -636,7 +693,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
             (
               await untilAnswered(
                 () => policy.decide(again),
-                (answer) => menu.some((c) => c.label === answer.label),
+                (answer) => !!answer.trade || menu.some((c) => c.label === answer.label),
                 persist,
               )
             ).answer,
@@ -645,7 +702,13 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           review = reviewed.review;
         }
       }
-      const picked = menu.find((c) => c.label === decision?.label);
+      // A trade the agent wrote itself joins the logged menu as the option it chose.
+      const traded: Candidate | undefined = decision?.trade && {
+        label: OWN_TRADE,
+        text: decision.trade.text,
+        action: decision.trade.action,
+      };
+      const picked = traded ?? menu.find((c) => c.label === decision?.label);
       const chosen = picked ?? menu[0];
       action = chosen.action;
       // Choosing to stall leads to choosing where.
@@ -701,7 +764,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         round: state.round,
         phase: state.phase,
         player: seat,
-        menu: menu.map(({ label, text }) => ({ label, text })),
+        menu: [...menu, ...(traded ? [traded] : [])].map(({ label, text }) => ({ label, text })),
         chosen: chosen.label,
         fallback: menu.length > 1 && !picked,
         forced: menu.length === 1,

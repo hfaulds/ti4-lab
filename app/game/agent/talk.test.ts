@@ -1,14 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { GameState } from "../types";
+import { GameAction } from "../actions";
 import { neighborsOf } from "../engine/board";
 import { strategyKind } from "../engine/strategic";
 import { play, testGame } from "../engine/testing";
-import { playAgentGame } from "./harness";
 import OpenAI from "openai";
 import { ChatPolicy, Decision, DecisionRequest, noUsage, Policy } from "./policy";
 import { scriptedMove } from "./scriptedBot";
 import { setupFor } from "./setups";
-import { TableTalk, TRUCE_WORTH, WORD_WORTH } from "./talk";
+import { isSupportSwap, roundsLeft, supportSwaps, TableTalk } from "./talk";
+import { agentBoundaryProblem, agentToMove, buildMenu, playAgentGame } from "./harness";
+import { victoryPoints } from "../engine/control";
+import { scriptedCandidates } from "./scriptedBot";
 import { parseDealArgs, parsePostMessage, parseProposeDeal, runTalkTool } from "./tools";
 
 const newGame = (seed: number) => testGame({ seed, ...setupFor(seed) });
@@ -101,7 +104,7 @@ describe("talk tools", () => {
 });
 
 describe("bots and deals", () => {
-  test("pay a small debt but not one that costs more than their word is worth", () => {
+  test("pay a debt that costs less than their record is worth, but not one that costs more", () => {
     const state = advance(newGame(1), turnWithNeighbour);
     const id = state.activePlayer!;
     const other = neighborsOf(state, id)[0];
@@ -111,10 +114,12 @@ describe("bots and deals", () => {
       talk.accept(state, deal.id, id);
       return deal;
     };
-    const small = owe(WORD_WORTH);
-    expect(talk.willPay(state, id, other)).toBe(WORD_WORTH);
+    const worth = talk.reputationWorth(state, id);
+    expect(worth).toBeGreaterThan(0);
+    const small = owe(worth);
+    expect(talk.willPay(state, id, other)).toBe(worth);
     talk.drop(state, small.id, other);
-    owe(WORD_WORTH + 1);
+    owe(worth + 1);
     expect(talk.willPay(state, id, other)).toBe(0);
   });
 
@@ -143,10 +148,25 @@ describe("bots and deals", () => {
     expect(talk.botAnswer(state, truce).accept).toBe(true);
     talk.accept(state, truce.id, b);
     const home = state.players[a].home;
-    expect(talk.holdsBack(state, b, home, TRUCE_WORTH)).toBe(true);
-    expect(talk.holdsBack(state, b, home, TRUCE_WORTH + 1)).toBe(false);
+    const worth = talk.reputationWorth(state, b);
+    expect(talk.holdsBack(state, b, home, worth)).toBe(true);
+    expect(talk.holdsBack(state, b, home, worth + 1)).toBe(false);
     talk.observe(state, b, { type: "ACTIVATE_SYSTEM", system: home });
     expect(truce).toMatchObject({ status: "broken", by: b });
+  });
+
+  test("a record is worth less as the game nears its end, and nothing a point from winning", () => {
+    const state = advance(newGame(1), (s) => s.phase === "action");
+    const [a] = state.seating;
+    const talk = new TableTalk();
+    const early = talk.reputationWorth(state, a);
+    expect(roundsLeft(state)).toBeGreaterThan(1);
+    const late = { ...state, round: 8 };
+    expect(talk.reputationWorth(late, a)).toBeLessThan(early);
+    expect(talk.reputationWorth({ ...state, round: 9 }, a)).toBe(0);
+    const winning = structuredClone(state);
+    winning.players[a].bonusVictoryPoints = 9;
+    expect(talk.reputationWorth(winning, a)).toBe(0);
   });
 
   test("a debt nobody had the chance to pay lapses at the end of its round", () => {
@@ -237,7 +257,7 @@ describe("table talk in a game", () => {
     expect(policy.proposed.length).toBeGreaterThan(0);
   });
 
-  test("the Trade holder's free refresh comes with the standard deal", () => {
+  test("a bot follows the X-1 meta: its free refresh comes with the deal; an agent's comes with none", () => {
     const talk = new TableTalk();
     const state = advance(
       newGame(2),
@@ -248,7 +268,74 @@ describe("table talk in a game", () => {
     );
     const [deal] = talk.deals;
     expect(deal.terms).toMatchObject({ refresh: deal.to, payment: { from: deal.to, to: deal.from, amount: 1 } });
+    expect(deal.text).toMatch(/X-1 deal of the current meta/);
     expect(state.prompts.length).toBeGreaterThan(0);
+    // The same game with the Trade holder an agent: the table offers nothing for it.
+    const agentTalk = new TableTalk([deal.from]);
+    advance(
+      newGame(2),
+      (s) =>
+        s.phase === "action" &&
+        s.prompts.some((p) => p.kind === "secondary" && p.free && strategyKind(p.card) === "trade"),
+      agentTalk,
+    );
+    expect(agentTalk.deals).toEqual([]);
+  });
+});
+
+describe("points swaps", () => {
+  const setup = () => {
+    const state = advance(newGame(1), turnWithNeighbour);
+    const id = state.activePlayer!;
+    const [swap] = supportSwaps(state, id) as Extract<GameAction, { type: "PROPOSE_TRANSACTION" }>[];
+    return { state, id, other: swap.to, swap };
+  };
+
+  test("are offered to neighbours who hold their own note", () => {
+    const { state, id, other, swap } = setup();
+    expect(isSupportSwap({ from: id, ...swap })).toBe(true);
+    expect(agentBoundaryProblem(state, id, swap)).toBeUndefined();
+    const otherNote = { ...swap, give: { promissoryNotes: [{ id: "cf", owner: id }] } };
+    expect(isSupportSwap({ from: id, ...otherNote })).toBe(false);
+    expect(buildMenu(state, id).some((c) => c.text.startsWith(`Offer P${other}`) && /points swap/.test(c.text))).toBe(true);
+  });
+
+  test("a bot takes a swap from a player with a clean record who would not be a point from winning", () => {
+    const { state, id, other } = setup();
+    const talk = new TableTalk();
+    expect(talk.acceptsSwap(state, other, id)).toBe(true);
+    const close = structuredClone(state);
+    close.players[id].bonusVictoryPoints = 8 - victoryPoints(state, id);
+    expect(talk.acceptsSwap(close, other, id)).toBe(false);
+    const deal = talk.propose(state, other, id, "a gift", { payment: { from: other, to: id, amount: 1 } });
+    talk.accept(state, deal.id, id);
+    talk.drop(state, deal.id, id);
+    expect(talk.acceptsSwap(state, other, id)).toBe(false);
+  });
+
+  test("an agent answers a swap offered to it, and both gain a point when it accepts", () => {
+    const { state, id, other, swap } = setup();
+    const offered = play(state, id, swap);
+    expect(agentToMove(offered, [other])).toBe(other);
+    const talk = new TableTalk([other]);
+    const menu = buildMenu(offered, other, talk);
+    expect(menu.map((c) => c.text)).toEqual([
+      expect.stringMatching(/^Accept .* points swap/),
+      expect.stringMatching(/^Decline .* points swap/),
+    ]);
+    talk.observe(offered, other, menu[0].action);
+    const after = play(offered, other, menu[0].action);
+    expect(victoryPoints(after, id)).toBe(victoryPoints(state, id) + 1);
+    expect(victoryPoints(after, other)).toBe(victoryPoints(state, other) + 1);
+    expect(talk.events.at(-1)!.text).toMatch(/swapped Support for the Throne/);
+    // A declined swap is not offered again that round.
+    const declined = new TableTalk([id]);
+    declined.observe(offered, other, menu[1].action);
+    const back = play(offered, other, menu[1].action);
+    expect(buildMenu(back, id, declined).some((c) => /points swap/.test(c.text))).toBe(false);
+    // A bot seat's swap is answered by the bot's rule instead.
+    expect(agentToMove(offered, [id])).toBeUndefined();
+    expect(scriptedCandidates(offered, new TableTalk())!.actions[0]).toMatchObject({ accept: true });
   });
 });
 

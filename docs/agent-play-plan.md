@@ -438,15 +438,46 @@ These are for steering, not proof; a batch of 20 games is noisy.
    - Not yet: bots do not propose deals of their own beyond the standard
      refresh, or read messages; text-only deals are recorded but not
      checked, and a bot declines them.
-   - Next: when keeping your word is worth it. Agents need a way to weigh
-     a deal's value against its cost, and against what breaking it does
-     to their reputation (later deals refused, refreshes withheld),
-     instead of the bots' fixed 2-trade-good rule. That covers the deals
-     competitive tables make: points swapping (Support for the Throne),
-     "X-1" agreements to stay at least a point behind the leader, and when
-     a late-game win is worth breaking a truce. Play these with every seat
-     an agent (`scripts/agent-batch.ts`), so both sides of each deal are
-     models.
+   - **Deal game theory, first version.** Keeping one's word is weighed,
+     not fixed:
+     - A player's record is worth what deals have brought it a round
+       (refreshes replenished, trade goods paid; at least 1), times the
+       rounds left after this one, which are estimated from the leader's
+       pace and round 9. It is worth nothing a point from winning, or
+       once broken (`reputationWorth` in `talk.ts`).
+     - Bots pay debts, hold truces and take on payments only while that
+       costs less than their record is worth, in place of the fixed 2
+       and 6.
+     - The agent's Table talk section shows the same reckoning: what deals
+       have brought it, the rounds left, who stops dealing after a break
+       (bots for good, agents by their own judgment), what that is worth,
+       and what keeping each open deal costs now.
+   - X-1 is the current competitive meta, not a rule, and is presented as
+     such: the Trade holder lets a neighbour replenish for free, and the
+     neighbour later trades X commodities for X-1. The bots follow the
+     meta and offer it with each free refresh; an agent proposes it, other
+     terms, or none. In all-agent games, X-1 deals now happen only when an
+     agent proposes them.
+   - Points swaps: neighbours trade their Support for the Throne notes
+     for a point each, which the engine takes back from whoever activates
+     a system holding the other's units. Agents are offered swaps on their turn and answer swaps offered
+     to them; bots accept from players with a clean record who would not
+     then be a point from winning, and propose none.
+   - Trades of the agent's own: on its turn, choose takes an optional
+     `trade` (to, give, receive) in place of a candidate, checked by the
+     boundary and the engine, with the reason returned to the model if it
+     fails; a Trading section lists what it and each partner hold that may
+     change hands. Any promissory note may be traded (one from each side),
+     relic fragments with Prophecy of Kings, and action cards with the
+     Hacan. Every trade offered to an agent goes to it, bot's answer
+     first, with each note's text. Bots price notes (`NOTE_WORTH` in
+     `trades.ts`) and accept note trades worth at least nothing to them,
+     from players with a clean record. A deal can name a note one side
+     hands over (note, note_from), checked when the transaction happens.
+   - Not yet: bots proposing swaps, note trades or other deals of their
+     own; bots promising notes in deals; deals whose terms are a victory
+     point condition ("stay a point behind me"); measuring any of this
+     beyond a batch's kept and broken counts.
 8. **Drafting.** An agent that drafts like a competitive player: in a
    Milty draft it picks a faction, a slice and a speaker position in turn,
    weighing each faction against the slices left (does the slice suit

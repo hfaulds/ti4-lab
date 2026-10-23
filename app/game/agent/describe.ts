@@ -59,6 +59,8 @@ import { moveBonus } from "../engine/tactical";
 import { GameView, viewFor } from "../view";
 import { neighborlyMove, shipsReaching, sliceOf } from "./reach";
 import { liftAfter } from "./lift";
+import { isSupportSwap } from "./talk";
+import { offerText, receivedOfferText } from "./trades";
 import { victoryPoints } from "../engine/control";
 import { strategyKind } from "../engine/strategic";
 import { bestPlan, scriptedMove } from "./scriptedBot";
@@ -130,8 +132,13 @@ function describePlayers(state: GameState, seat: PlayerId, agents: PlayerId[]) {
   if (bots.length > 0) {
     lines.push(
       `- Scripted bots: ${names(bots)}. A bot always abstains on agendas. It accepts deals that pay it from players ` +
-        "who have broken none, pays debts of up to 2 trade goods unless the creditor broke a deal, holds a truce " +
-        "unless one activation would gain it more than 6, and leaves players who broke a deal out of its free Trade refreshes.",
+        "who have broken none. It pays its debts and holds its truces while that costs less than its own record is worth: " +
+        "what deals bring it a round, times the rounds left, so less as the game nears its end, and nothing once it is a " +
+        "point from winning. It never pays or deals with a player who broke a deal, nor lets them replenish for free. " +
+        "Bots follow the current X-1 meta: a free refresh from a bot comes with a deal to pay it a trade good in a later trade. " +
+        "A bot takes a trade with promissory notes, relic fragments or action cards in it when what it receives is worth at " +
+        "least what it gives, at fixed prices in trade goods: Support for the Throne 6, Trade Agreement half its owner's " +
+        "commodity limit (rounded up), any other note, fragment or card 1. It never proposes such trades itself.",
     );
   }
   if (models.length > 0) {
@@ -884,8 +891,28 @@ export function describeAction(state: GameState, seat: PlayerId, action: GameAct
     }
     case "ANNOUNCE_RETREAT":
       return action.to !== undefined ? `Retreat to ${systemLabel(state, action.to)}` : "Do not retreat";
-    case "PROPOSE_TRANSACTION":
-      return `Offer P${action.to} a trade: give ${JSON.stringify(action.give)}, receive ${JSON.stringify(action.receive)}`;
+    case "PROPOSE_TRANSACTION": {
+      const swap =
+        action.give.promissoryNotes?.[0]?.id === "sftt" && action.receive.promissoryNotes?.[0]?.id === "sftt";
+      if (swap) {
+        return (
+          `Offer ${playerLabel(state, action.to)} a points swap: your Support for the Throne for theirs. Each of you ` +
+          "gains 1 VP while holding the other's, and loses it by activating a system holding the other's units"
+        );
+      }
+      return offerText(state, action.to, action.give, action.receive);
+    }
+    case "ANSWER_TRANSACTION": {
+      const offer = state.transactions.find((t) => t.id === action.transaction);
+      const swap = offer && isSupportSwap(offer);
+      const what = swap
+        ? `${playerLabel(state, offer.from)}'s points swap (your Support for the Throne for theirs: ` +
+          "1 VP each, lost by whichever activates a system holding the other's units)"
+        : offer
+          ? receivedOfferText(state, offer)
+          : "the trade offered to you";
+      return `${action.accept ? "Accept" : "Decline"} ${what}`;
+    }
     case "PLAY_ACTION_CARD": {
       const card = actionCardsById[action.card];
       return `Play the action card ${card?.name ?? action.card}${targetsLabel(state, action.targets)}: ${card?.text ?? ""}`;

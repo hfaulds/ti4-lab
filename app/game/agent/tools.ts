@@ -20,6 +20,7 @@ import { GameState, UnitType } from "../types";
 import { planetInfo } from "../engine/board";
 import { systemRef } from "./describe";
 import type { TalkTools } from "./talk";
+import { parseTrade, TradeArgs } from "./trades";
 
 export type ToolSchema = {
   name: string;
@@ -36,6 +37,40 @@ export const LOOKUP_KINDS = [
   "planet",
 ] as const;
 export type LookupKind = (typeof LOOKUP_KINDS)[number];
+
+const TRADE_SIDE_SCHEMA = {
+  type: "object",
+  properties: {
+    trade_goods: { type: "integer", minimum: 0 },
+    commodities: { type: "integer", minimum: 0 },
+    promissory_note: {
+      type: "string",
+      description: "One note's name, e.g. 'Ceasefire'; add its owner, e.g. 'Ceasefire P3', if it is not the giver's own.",
+    },
+    action_cards: { type: "array", items: { type: "string" }, description: "Names of your action cards (give only; Hacan trades)." },
+    relic_fragments: {
+      type: "array",
+      items: { type: "string" },
+      description: "Kinds of relic fragment: cultural, hazardous, industrial or unknown, one entry per fragment.",
+    },
+  },
+  additionalProperties: false,
+};
+
+/** The optional trade argument on choose: an offer the agent writes itself. */
+const TRADE_SCHEMA = {
+  type: "object",
+  description:
+    "Optional, only when your turn shows a Trading section: offer this trade instead of a menu candidate " +
+    "(candidate is then ignored). to: a player label like P2. give: what you hand over; receive: what you ask for.",
+  properties: {
+    to: { type: "string" },
+    give: TRADE_SIDE_SCHEMA,
+    receive: TRADE_SIDE_SCHEMA,
+  },
+  required: ["to"],
+  additionalProperties: false,
+};
 
 export const TOOLS: ToolSchema[] = [
   {
@@ -68,6 +103,7 @@ export const TOOLS: ToolSchema[] = [
           items: { type: "string" },
           description: "Ids of guide passages or lessons that informed the choice, e.g. ['118-21', 'L3'].",
         },
+        trade: TRADE_SCHEMA,
       },
       required: ["candidate", "rationale", "plan_note"],
       additionalProperties: false,
@@ -133,7 +169,9 @@ export const TALK_TOOLS: ToolSchema[] = [
       "The table checks these parts, if given: refresh ('me' or 'them'), who replenishes commodities " +
       "for free when the other plays Trade; payer ('me' or 'them') and trade_goods, a payment made later " +
       "as the surplus of a trade; truce, neither activates a system in the other's slice or holding the " +
-      "other's units or planets. due_round: the round from which the payment is due (default now). " +
+      "other's units or planets; note and note_from ('me' or 'them'), a promissory note that side hands the " +
+      "other in a trade (its own, unless named like 'Ceasefire P3'), with any payment due once it is handed over. " +
+      "due_round: the round from which the payment is due (default now). " +
       "until_round: the last round to keep it in (default next round).",
     parameters: {
       type: "object",
@@ -144,6 +182,8 @@ export const TALK_TOOLS: ToolSchema[] = [
         payer: { type: "string", enum: ["me", "them"] },
         trade_goods: { type: "integer", minimum: 1 },
         truce: { type: "boolean" },
+        note: { type: "string" },
+        note_from: { type: "string", enum: ["me", "them"] },
         due_round: { type: "integer" },
         until_round: { type: "integer" },
       },
@@ -184,15 +224,21 @@ export type ProposeDealArgs = {
   payer?: "me" | "them";
   trade_goods?: number;
   truce?: boolean;
+  /** A promissory note's name, handed over by `note_from`. */
+  note?: string;
+  note_from?: "me" | "them";
   due_round?: number;
   until_round?: number;
 };
 
 export type ChooseArgs = {
+  /** The menu label; empty when a trade is offered instead. */
   candidate: string;
   rationale: string;
   plan_note: string;
   citations: string[];
+  /** A trade the agent composed, offered instead of a menu candidate. */
+  trade?: TradeArgs;
 };
 export type SearchArgs = { query: string; faction?: string };
 export type LessonSearchArgs = { query: string };
@@ -218,17 +264,21 @@ const isString = (value: unknown): value is string =>
 export function parseChoose(raw: string, labels: string[]): Parsed<ChooseArgs> {
   const parsed = parseObject(raw);
   if (!parsed.ok) return parsed;
-  const { candidate, rationale, plan_note, citations } = parsed.value;
-  if (!isString(candidate)) return { ok: false, error: "candidate is required." };
-  const label = candidate.trim().toUpperCase();
-  if (!labels.includes(label)) {
+  const { candidate, rationale, plan_note, citations, trade } = parsed.value;
+  // A composed trade stands in for the candidate.
+  const offer = trade === undefined || trade === null ? undefined : parseTrade(trade);
+  if (offer && !offer.ok) return offer;
+  const label = isString(candidate) ? candidate.trim().toUpperCase() : "";
+  if (!offer && !label) return { ok: false, error: "candidate is required." };
+  if (!offer && !labels.includes(label)) {
     return { ok: false, error: `candidate must be one of ${labels.join(", ")}.` };
   }
   if (!isString(rationale)) return { ok: false, error: "rationale is required." };
   return {
     ok: true,
     value: {
-      candidate: label,
+      candidate: offer ? "" : label,
+      ...(offer ? { trade: offer.value } : {}),
       rationale: rationale.trim(),
       plan_note: typeof plan_note === "string" ? plan_note.trim() : "",
       citations: Array.isArray(citations)
@@ -292,7 +342,10 @@ export function parsePostMessage(raw: string): Parsed<{ text: string; to?: Playe
 export function parseProposeDeal(raw: string): Parsed<ProposeDealArgs> {
   const parsed = parseObject(raw);
   if (!parsed.ok) return parsed;
-  const { to, text, refresh, payer, trade_goods, truce, due_round, until_round } = parsed.value;
+  const { to, text, refresh, payer, trade_goods, truce, note, note_from, due_round, until_round } = parsed.value;
+  if ((isString(note) ? 1 : 0) + (role(note_from) ? 1 : 0) === 1) {
+    return { ok: false, error: "note and note_from ('me' or 'them') go together." };
+  }
   const player = playerArg(to);
   if (player === undefined) return { ok: false, error: "to must be a player label like P2." };
   if (!isString(text)) return { ok: false, error: "text is required." };
@@ -319,6 +372,7 @@ export function parseProposeDeal(raw: string): Parsed<ProposeDealArgs> {
       ...(role(refresh) ? { refresh: role(refresh) } : {}),
       ...(role(payer) ? { payer: role(payer), trade_goods: amount } : {}),
       ...(truce === true ? { truce: true } : {}),
+      ...(isString(note) && role(note_from) ? { note: note.trim(), note_from: role(note_from) } : {}),
       ...(due !== undefined ? { due_round: due } : {}),
       ...(until !== undefined ? { until_round: until } : {}),
     },

@@ -89,7 +89,7 @@ describe("agent harness", () => {
     }
   });
 
-  test("the boundary rejects rule bypasses, manual objectives and note trades", () => {
+  test("the boundary rejects rule bypasses, manual objectives and asking for hidden cards", () => {
     const state = advance(newGame(5), (s) => s.phase === "action");
     const seat = state.activePlayer!;
     const adjust = {
@@ -105,15 +105,25 @@ describe("agent harness", () => {
       agentBoundaryProblem(state, seat, { type: "SCORE_OBJECTIVE", objective: manual }),
     ).toMatch(/cannot check/);
 
+    // Any note may be offered; another player's hidden action cards may not be asked for.
     const note = state.players[seat].promissoryNotes[0];
+    const other = (seat + 1) % 6;
     expect(
       agentBoundaryProblem(state, seat, {
         type: "PROPOSE_TRANSACTION",
-        to: (seat + 1) % 6,
+        to: other,
         give: { promissoryNotes: [note] },
         receive: {},
       }),
-    ).toMatch(/trade goods and commodities only/);
+    ).toBeUndefined();
+    expect(
+      agentBoundaryProblem(state, seat, {
+        type: "PROPOSE_TRANSACTION",
+        to: other,
+        give: {},
+        receive: { actionCards: ["sabotage"] },
+      }),
+    ).toMatch(/hand is hidden/);
   });
 
   test("the turn description shows no other player's hidden cards", () => {

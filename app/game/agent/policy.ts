@@ -20,6 +20,8 @@ import {
   TOOLS,
 } from "./tools";
 import type { TalkTools } from "./talk";
+import type { TradeArgs } from "./trades";
+import type { GameAction } from "../actions";
 
 export type MenuEntry = { label: string; text: string };
 
@@ -49,6 +51,12 @@ export type DecisionRequest = {
    * table to talk to, in which case the talk tools are not offered.
    */
   talk?: TalkTools;
+  /**
+   * Checks a trade the agent composed (choose's trade argument), returning
+   * the offer to play or why it cannot be made. Absent when the agent may
+   * not propose a trade at this decision.
+   */
+  trade?: (args: TradeArgs) => { action: GameAction; text: string } | { error: string };
 };
 
 export type ToolStep = { tool: string; arguments: string; result: string };
@@ -65,8 +73,10 @@ export type Usage = {
 };
 
 export type Decision = {
-  /** The chosen menu label, or undefined if the policy failed to choose. */
+  /** The chosen menu label, or undefined if the policy failed to choose or offered a trade. */
   label?: string;
+  /** A trade the agent composed and offered instead of a menu candidate, already checked. */
+  trade?: { action: GameAction; text: string };
   rationale: string;
   planNote: string;
   /** Guide passage ids the agent cited; only ones it was shown. */
@@ -138,6 +148,34 @@ export class FirstCandidatePolicy implements Policy {
       usage: noUsage(),
     };
   }
+}
+
+/**
+ * Reads a choose call: the menu label, or the agent's own trade checked by
+ * the request. An error goes back to the model, which can try again.
+ */
+export function readChoice(
+  request: DecisionRequest,
+  raw: string,
+): { ok: true; value: Pick<Decision, "label" | "trade" | "rationale" | "planNote" | "citations"> } | { ok: false; error: string } {
+  const args = parseChoose(raw, request.menu.map((entry) => entry.label));
+  if (!args.ok) return args;
+  const { candidate, trade, rationale, plan_note, citations } = args.value;
+  let offered: Decision["trade"];
+  if (trade) {
+    const checked = request.trade ? request.trade(trade) : { error: "You cannot offer a trade at this decision." };
+    if ("error" in checked) return { ok: false, error: `That trade cannot be offered: ${checked.error}` };
+    offered = checked;
+  }
+  return {
+    ok: true,
+    value: {
+      ...(offered ? { trade: offered } : { label: candidate }),
+      rationale,
+      planNote: plan_note,
+      citations,
+    },
+  };
 }
 
 /** The user message for a decision: the position, the plan note and the menu. */
@@ -214,7 +252,6 @@ export class ChatPolicy implements Policy {
   }
 
   async decide(request: DecisionRequest): Promise<Decision> {
-    const labels = request.menu.map((entry) => entry.label);
     const messages: Message[] = [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: request.game },
@@ -323,12 +360,10 @@ export class ChatPolicy implements Policy {
         } else if (TALK_TOOL_NAMES.has(call.function.name) && request.talk) {
           result = runTalkTool(request.talk, call.function.name, call.function.arguments);
         } else if (call.function.name === "choose") {
-          const args = parseChoose(call.function.arguments, labels);
+          const args = readChoice(request, call.function.arguments);
           if (args.ok && !chosen) {
             chosen = {
-              label: args.value.candidate,
-              rationale: args.value.rationale,
-              planNote: args.value.plan_note,
+              ...args.value,
               citations: args.value.citations.filter((id) => shown.has(id)),
               steps,
               usage,

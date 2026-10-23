@@ -21,11 +21,12 @@ import {
   planFrom,
   PLANNING_REQUEST,
   Policy,
+  readChoice,
   ToolStep,
   turnMessage,
   Usage,
 } from "./policy";
-import { LOOKUP_KINDS, parseChoose, runTalkTool, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
+import { LOOKUP_KINDS, runTalkTool, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
 
 export type ClaudePolicyOptions = {
   /** A model alias such as "haiku", or a full model id. */
@@ -49,6 +50,22 @@ const BUILT_IN_TOOLS = [
 const describe = (name: string) => TOOLS.find((t) => t.name === name)!.description;
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 
+/** One side of choose's trade argument (see TRADE_SCHEMA in tools.ts). */
+const TRADE_SIDE = z
+  .object({
+    trade_goods: z.number().int().min(0).optional(),
+    commodities: z.number().int().min(0).optional(),
+    promissory_note: z.string().optional(),
+    action_cards: z.array(z.string()).optional(),
+    relic_fragments: z.array(z.string()).optional(),
+  })
+  .optional();
+/** Choose's optional trade argument: an offer the agent writes itself. */
+const TRADE_ARG = z.object({ to: z.string(), give: TRADE_SIDE, receive: TRADE_SIDE }).describe(
+  "Optional, only when your turn shows a Trading section: offer this trade instead of a menu candidate " +
+    "(candidate is then ignored). to: a player label like P2. give: what you hand over; receive: what you ask for.",
+);
+
 /** A tool as the SDK's in-process server takes it, whatever its arguments. */
 type GameTool = NonNullable<Parameters<typeof createSdkMcpServer>[0]["tools"]>[number];
 
@@ -63,7 +80,6 @@ export class ClaudePolicy implements Policy {
   }
 
   async decide(request: DecisionRequest): Promise<Decision> {
-    const labels = request.menu.map((entry) => entry.label);
     const steps: ToolStep[] = [];
     const shown = new Set<string>([...(request.briefing?.ids ?? []), ...(request.pinnedLessons ?? [])]);
     let chosen: Decision | undefined;
@@ -80,6 +96,7 @@ export class ClaudePolicy implements Policy {
           rationale: z.string(),
           plan_note: z.string(),
           citations: z.array(z.string()).optional(),
+          trade: TRADE_ARG.optional(),
         },
         async (args) => {
           const record = (result: string) => {
@@ -87,12 +104,10 @@ export class ClaudePolicy implements Policy {
             return text(result);
           };
           if (chosen) return record("Only one choice per decision.");
-          const parsed = parseChoose(JSON.stringify(args), labels);
+          const parsed = readChoice(request, JSON.stringify(args));
           if (!parsed.ok) return record(`Error: ${parsed.error}`);
           chosen = {
-            label: parsed.value.candidate,
-            rationale: parsed.value.rationale,
-            planNote: parsed.value.plan_note,
+            ...parsed.value,
             citations: parsed.value.citations.filter((id) => shown.has(id)),
             steps,
             usage,

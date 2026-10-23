@@ -291,12 +291,12 @@ describe("points swaps", () => {
     return { state, id, other: swap.to, swap };
   };
 
-  test("are offered to neighbours who hold their own note, and only Support for the Throne may change hands", () => {
+  test("are offered to neighbours who hold their own note", () => {
     const { state, id, other, swap } = setup();
     expect(isSupportSwap({ from: id, ...swap })).toBe(true);
     expect(agentBoundaryProblem(state, id, swap)).toBeUndefined();
-    const otherNote = { ...swap, give: { promissoryNotes: [{ id: "ceasefire", owner: id }] } };
-    expect(agentBoundaryProblem(state, id, otherNote)).toMatch(/Support for the Throne, only/);
+    const otherNote = { ...swap, give: { promissoryNotes: [{ id: "cf", owner: id }] } };
+    expect(isSupportSwap({ from: id, ...otherNote })).toBe(false);
     expect(buildMenu(state, id).some((c) => c.text.startsWith(`Offer P${other}`) && /points swap/.test(c.text))).toBe(true);
   });
 

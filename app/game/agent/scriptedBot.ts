@@ -87,6 +87,7 @@ import {
 import { botMove } from "../engine/testing";
 import { effectAnswers } from "../engine/reactions";
 import { isSupportSwap, TableTalk, worth } from "./talk";
+import { botTakesTrade, hasCards } from "./trades";
 import { tradePartners } from "./reach";
 import { componentPlays, reactions } from "./reactions";
 import {
@@ -107,7 +108,7 @@ import {
 } from "./payment";
 
 /** Bumped whenever the bot's behaviour changes, for replay attribution. */
-export const SCRIPTED_BOT_VERSION = 9;
+export const SCRIPTED_BOT_VERSION = 10;
 
 export type ScriptedMove = {
   player: PlayerId;
@@ -152,7 +153,10 @@ export function scriptedCandidates(
       ? [
           ...((isSupportSwap(offer)
             ? (talk?.acceptsSwap(state, offer.to, offer.from) ?? false)
-            : acceptsOffer(offer.give, offer.receive, talk?.willPay(state, offer.to, offer.from)))
+            : hasCards(offer)
+              ? (talk?.trusted(offer.from) ?? true) &&
+                botTakesTrade(state, offer, talk?.willPay(state, offer.to, offer.from))
+              : acceptsOffer(offer.give, offer.receive, talk?.willPay(state, offer.to, offer.from)))
             ? [{ type: "ANSWER_TRANSACTION", transaction: offer.id, accept: true } as const]
             : []),
           { type: "ANSWER_TRANSACTION", transaction: offer.id, accept: false },

@@ -460,12 +460,22 @@ These are for steering, not proof; a batch of 20 games is noisy.
      agent proposes them.
    - Points swaps: neighbours trade their Support for the Throne notes
      for a point each, which the engine takes back from whoever activates
-     a system holding the other's units. Agents may trade that note (and
-     no other), are offered swaps on their turn and answer swaps offered
+     a system holding the other's units. Agents are offered swaps on their turn and answer swaps offered
      to them; bots accept from players with a clean record who would not
      then be a point from winning, and propose none.
-   - Not yet: bots proposing swaps or other deals of their own; an agent
-     answering ordinary trade offers; deals whose terms are a victory
+   - Trades of the agent's own: on its turn, choose takes an optional
+     `trade` (to, give, receive) in place of a candidate, checked by the
+     boundary and the engine, with the reason returned to the model if it
+     fails; a Trading section lists what it and each partner hold that may
+     change hands. Any promissory note may be traded (one from each side),
+     relic fragments with Prophecy of Kings, and action cards with the
+     Hacan. Every trade offered to an agent goes to it, bot's answer
+     first, with each note's text. Bots price notes (`NOTE_WORTH` in
+     `trades.ts`) and accept note trades worth at least nothing to them,
+     from players with a clean record. A deal can name a note one side
+     hands over (note, note_from), checked when the transaction happens.
+   - Not yet: bots proposing swaps, note trades or other deals of their
+     own; bots promising notes in deals; deals whose terms are a victory
      point condition ("stay a point behind me"); measuring any of this
      beyond a batch's kept and broken counts.
 8. **Drafting.** An agent that drafts like a competitive player: in a

@@ -66,7 +66,9 @@ export async function reviewChoice(
   const fired = runChecks(state, seat, picked.action);
   if (fired.length === 0) return { decision };
   const again = await ask({ ...request, turn: reviewTurn(request.turn, picked, fired) });
-  const second = again && menu.find((c) => c.label === again.label);
+  // A trade the agent writes itself when warned counts as choosing again.
+  const second =
+    again && (again.trade ? { label: "Trade", text: again.trade.text } : menu.find((c) => c.label === again.label));
   const review: ReviewRecord = {
     fired,
     first: picked.label,

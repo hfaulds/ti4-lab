@@ -19,7 +19,8 @@
 import { PlayerId } from "~/types";
 import { factions } from "~/data/factionData";
 import { GameAction } from "../actions";
-import { GameState, TransactionSide } from "../types";
+import { GameState, Transaction, TransactionSide } from "../types";
+import { noteNamed, noteText, noteWorth } from "./trades";
 import { strategyKind } from "../engine/strategic";
 import { totalUnits } from "../engine/helpers";
 import { victoryPoints } from "../engine/control";
@@ -46,6 +47,11 @@ export type DealTerms = {
   payment?: { from: PlayerId; to: PlayerId; amount: number; dueRound?: number };
   /** Neither side activates a system in the other's slice or holding their units or planets. */
   truce?: boolean;
+  /**
+   * One side hands the other a promissory note in a transaction (with any
+   * payment for it made in the same or a later one).
+   */
+  note?: { id: string; owner: PlayerId; from: PlayerId; to: PlayerId };
 };
 
 export type DealStatus = "proposed" | "accepted" | "kept" | "broken" | "dropped";
@@ -65,6 +71,8 @@ export type Deal = {
   refreshed?: boolean;
   /** Commodities the free refresh replenished, when it was given. */
   refreshValue?: number;
+  /** The note named in the terms changed hands. */
+  noteGiven?: boolean;
   /** Trade goods paid so far. */
   paid: number;
   /** The payer had a turn, or the payee did, as neighbours with something to pay. */
@@ -145,6 +153,8 @@ export function roundsLeft(state: GameState) {
   const byPoints = Math.ceil(Math.max(0, GOAL - leader) / VP_PER_ROUND);
   return Math.max(1, Math.min(LAST_ROUND - state.round + 1, byPoints));
 }
+/** Declined trade offers from one player to another in a round before it may offer no more. */
+const MAX_DECLINED_OFFERS = 2;
 /** Talk tool calls allowed per decision. */
 const MAX_TALK = 6;
 /** Messages shown in a turn block. */
@@ -166,6 +176,8 @@ export class TableTalk {
   move = 0;
   /** Points swaps declined, as "round:from:to", so they are not offered again that round. */
   private readonly declinedSwaps = new Set<string>();
+  /** Trade offers of any kind declined, by "round:from:to", to stop an agent asking forever. */
+  private readonly declinedOffers = new Map<string, number>();
   private drained = 0;
   private round?: number;
 
@@ -266,11 +278,12 @@ export class TableTalk {
 
   /** An accepted deal with nothing left to do and no truce to hold is kept. */
   private checkDone(state: GameState, deal: Deal) {
-    const { refresh, payment, truce } = deal.terms;
+    const { refresh, payment, truce, note } = deal.terms;
     if (deal.status !== "accepted" || truce) return;
     if (refresh !== undefined && !deal.refreshed) return;
+    if (note && !deal.noteGiven) return;
     if (payment && deal.paid < payment.amount) return;
-    if (refresh === undefined && !payment) return;
+    if (refresh === undefined && !payment && !note) return;
     this.close(state, deal, "kept");
   }
 
@@ -330,6 +343,10 @@ export class TableTalk {
 
     if (action.type === "ANSWER_TRANSACTION" && !action.accept) {
       const offer = state.transactions.find((t) => t.id === action.transaction);
+      if (offer) {
+        const key = `${state.round}:${offer.from}:${offer.to}`;
+        this.declinedOffers.set(key, (this.declinedOffers.get(key) ?? 0) + 1);
+      }
       if (offer && isSupportSwap(offer)) {
         this.declinedSwaps.add(`${state.round}:${offer.from}:${offer.to}`);
         this.say(state, `${label(state, offer.to)} declined ${label(state, offer.from)}'s points swap.`);
@@ -339,6 +356,7 @@ export class TableTalk {
     if (action.type === "ANSWER_TRANSACTION" && action.accept) {
       const offer = state.transactions.find((t) => t.id === action.transaction);
       if (!offer) return;
+      this.notesGiven(state, offer);
       if (isSupportSwap(offer)) {
         this.say(
           state,
@@ -374,6 +392,23 @@ export class TableTalk {
     }
   }
 
+  /** Marks the note terms an accepted transaction meets: the note went from the one side to the other. */
+  private notesGiven(state: GameState, offer: Transaction) {
+    const moved = [
+      ...(offer.give.promissoryNotes ?? []).map((n) => ({ ...n, from: offer.from, to: offer.to })),
+      ...(offer.receive.promissoryNotes ?? []).map((n) => ({ ...n, from: offer.to, to: offer.from })),
+    ];
+    for (const deal of this.deals) {
+      const note = deal.terms.note;
+      if (deal.status !== "accepted" || !note || deal.noteGiven) continue;
+      const met = moved.some((m) => m.id === note.id && m.owner === note.owner && m.from === note.from && m.to === note.to);
+      if (!met) continue;
+      deal.noteGiven = true;
+      this.say(state, `${label(state, note.from)} gave ${label(state, note.to)} the note named in deal #${deal.id}.`);
+      this.checkDone(state, deal);
+    }
+  }
+
   /**
    * Closes deals whose time is up. Call it after applying each move. A
    * payer who never had the chance to pay (they were never neighbours on
@@ -400,9 +435,14 @@ export class TableTalk {
         this.close(state, deal, "dropped", undefined, "never answered");
         continue;
       }
-      const { refresh, payment } = deal.terms;
+      const { refresh, payment, note } = deal.terms;
       if (refresh !== undefined && !deal.refreshed) {
         this.close(state, deal, "broken", partner(deal, refresh), `P${refresh} was never let replenish for free`);
+      } else if (note && !deal.noteGiven) {
+        // Only a giver who still holds the note could have handed it over.
+        const held = state.players[note.from]?.promissoryNotes.some((n) => n.id === note.id && n.owner === note.owner);
+        if (held) this.close(state, deal, "broken", note.from, "the note was never handed over");
+        else this.close(state, deal, "dropped", undefined, "the note was no longer theirs to give");
       } else if (payment && deal.paid < payment.amount && !deal.couldPay) {
         this.close(state, deal, "dropped", undefined, "the two were never neighbours with something to pay");
       } else if (payment && deal.paid < payment.amount) {
@@ -459,6 +499,7 @@ export class TableTalk {
     return (
       deal.status === "accepted" &&
       (deal.terms.refresh === undefined || !!deal.refreshed) &&
+      (deal.terms.note === undefined || !!deal.noteGiven) &&
       (deal.terms.payment?.dueRound ?? 0) <= state.round
     );
   }
@@ -528,17 +569,19 @@ export class TableTalk {
    */
   botAnswer(state: GameState, deal: Deal): { accept: boolean; reason: string } {
     const me = deal.to;
-    const { refresh, payment, truce } = deal.terms;
+    const { refresh, payment, truce, note } = deal.terms;
     if (!this.trusted(deal.from)) return { accept: false, reason: `P${deal.from} has broken a deal` };
-    if (refresh === undefined && !payment && !truce) {
+    if (refresh === undefined && !payment && !truce && !note) {
       return { accept: false, reason: "the bots only take deals with terms they can check" };
     }
+    // Bots never propose note trades, so they would never hand one over.
+    if (note?.from === me) return { accept: false, reason: "the bots do not promise notes; offer the trade itself" };
     if (refresh !== undefined && refresh !== me && !holdsTrade(state, me)) {
       return { accept: false, reason: "it does not hold an unplayed Trade card" };
     }
     const player = state.players[me];
     const gain = refresh === me ? player.commodityLimit - player.commodities : 0;
-    let value = gain;
+    let value = gain + (note?.to === me ? noteWorth(state, note) : 0);
     if (payment?.to === me) value += payment.amount;
     if (payment?.from === me) {
       if (payment.amount > this.reputationWorth(state, me)) {
@@ -547,13 +590,22 @@ export class TableTalk {
       value -= payment.amount;
     }
     // Breaking even is worth it for a truce or a refresh that gains something.
-    if (value > 0 || (value === 0 && (truce || gain > 0))) return { accept: true, reason: "" };
+    if (value > 0 || (value === 0 && (truce || gain > 0 || note))) return { accept: true, reason: "" };
     return { accept: false, reason: "it does not pay" };
   }
 
   /** Whether `from` may offer `to` a points swap this round: not after one was declined. */
   maySwap(state: GameState, from: PlayerId, to: PlayerId) {
     return !this.declinedSwaps.has(`${state.round}:${from}:${to}`);
+  }
+
+  /**
+   * Whether `from` may offer `to` another trade this round: not after
+   * MAX_DECLINED_OFFERS of its offers to them were declined, so an agent
+   * cannot ask the same player round and round.
+   */
+  mayOffer(state: GameState, from: PlayerId, to: PlayerId) {
+    return (this.declinedOffers.get(`${state.round}:${from}:${to}`) ?? 0) < MAX_DECLINED_OFFERS;
   }
 
   /**
@@ -627,8 +679,13 @@ export class TableTalk {
 
   private dealLine(state: GameState, deal: Deal, seat: PlayerId) {
     const other = partner(deal, seat);
-    const { refresh, payment, truce } = deal.terms;
+    const { refresh, payment, truce, note } = deal.terms;
     const parts: string[] = [];
+    if (note) {
+      parts.push(
+        `${note.from === seat ? `you give ${label(state, other)}` : `${label(state, other)} gives you`} ${noteText(state, note)} in a trade${deal.noteGiven ? " (done)" : ""}`,
+      );
+    }
     if (refresh !== undefined) {
       parts.push(
         `${refresh === seat ? "you replenish" : `${label(state, refresh)} replenishes`} for free when ${refresh === seat ? label(state, other) : "you"} play Trade${deal.refreshed ? " (done)" : ""}`,
@@ -639,6 +696,7 @@ export class TableTalk {
       const when = [
         payment.dueRound !== undefined && payment.dueRound > state.round ? `due from round ${payment.dueRound}` : "",
         refresh !== undefined && !deal.refreshed ? "due once refreshed" : "",
+        note && !deal.noteGiven ? "due once the note is handed over" : "",
       ].filter(Boolean);
       parts.push(`${who} ${goods(payment.amount)} in a trade (${[`${deal.paid} paid`, ...when].join(", ")})`);
     }
@@ -648,6 +706,8 @@ export class TableTalk {
         ? ""
         : payment?.from === seat && deal.paid < payment.amount
           ? ` Keeping it costs you ${goods(payment.amount - deal.paid)}${this.due(state, deal) ? ", due now" : ""}.`
+          : note?.from === seat && !deal.noteGiven
+            ? " Keeping it costs you the note, handed over in a trade."
           : refresh !== undefined && refresh !== seat && !deal.refreshed
             ? " Keeping it costs you nothing but letting them replenish when you play Trade."
             : truce
@@ -681,7 +741,16 @@ export class TableTalk {
           return "until_round cannot be in the past, or before due_round.";
         }
         const role = (r: "me" | "them") => (r === "me" ? seat : args.to);
+        let note: DealTerms["note"];
+        if (args.note && args.note_from) {
+          const named = noteNamed(args.note);
+          if (!named) return `No promissory note is called "${args.note}".`;
+          const from = role(args.note_from);
+          // The giver's own note unless the name says whose.
+          note = { id: named.id, owner: named.owner ?? from, from, to: from === seat ? args.to : seat };
+        }
         const terms: DealTerms = {
+          ...(note ? { note } : {}),
           ...(args.refresh ? { refresh: role(args.refresh) } : {}),
           ...(args.payer && args.trade_goods
             ? {

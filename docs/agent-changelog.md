@@ -22,6 +22,27 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: the agent writes and answers its own trades
+
+- Version: not yet recorded (routing version 6, bot version 10).
+- Failure: menu missing the right move. The agent could only take the
+  bot's even commodity swaps, debt payments and points swaps; the bot
+  answered every other trade offered to it; and no note but Support for
+  the Throne could change hands.
+- Change: choose takes an optional `trade` argument, an offer the agent
+  writes itself (trade goods, commodities, one note from each side,
+  relic fragments with Prophecy of Kings, action cards with the Hacan),
+  checked by the boundary and the engine before it is the move, with a
+  Trading section in the turn to say what may be traded. Every trade
+  offered to an agent is the agent's to answer, the bot's answer first,
+  with what each note does. Bots value notes by a small table (`NOTE_WORTH`
+  in `trades.ts`: Support for the Throne 6, Trade Agreement half its
+  owner's commodity limit, others 1) and accept note trades worth at least
+  nothing to them from players who broke no deal. Deals can name a note
+  handed over in a trade.
+- Numbers: not measured; a first-candidate all-agent smoke game (seed 1,
+  2 rounds) has 0 fallbacks.
+
 ## 2026-10-22: deals are weighed, X-1 is the meta, and points can be swapped
 
 - Version: not yet recorded (routing version 5).

@@ -24,6 +24,7 @@ import { noteNamed, noteText, noteWorth } from "./trades";
 import { strategyKind } from "../engine/strategic";
 import { totalUnits } from "../engine/helpers";
 import { victoryPoints } from "../engine/control";
+import { applyAction } from "../engine/index";
 import { neighborsOf } from "../engine/board";
 import { sliceOf } from "./reach";
 import type { ProposeDealArgs } from "./tools";
@@ -176,6 +177,8 @@ export class TableTalk {
   readonly events: TalkEvent[] = [];
   /** The move the game is on, for stamping what is said. */
   move = 0;
+  /** Debts the table has asked for in an agenda phase, as "round:deal id". */
+  private readonly asked = new Set<string>();
   /** Points swaps declined, as "round:from:to", so they are not offered again that round. */
   private readonly declinedSwaps = new Set<string>();
   /** Trade offers of any kind declined, by "round:from:to", to stop an agent asking forever. */
@@ -551,6 +554,40 @@ export class TableTalk {
       const left = payment.amount - deal.paid;
       return left > 0 ? [{ deal, creditor: payment.to, amount: left }] : [];
     });
+  }
+
+  /**
+   * The next debt to collect in the agenda phase, when every player counts
+   * as every other's neighbour for trades: the creditor asks for what is
+   * due (asking costs nothing, so the table asks once for each debt), and
+   * the debtor decides whether to pay. A debtor asked had its chance to pay,
+   * so a debt it declines breaks rather than lapses.
+   */
+  agendaCollection(state: GameState): { player: PlayerId; action: GameAction } | undefined {
+    if (state.phase !== "agenda" || state.transactions.length > 0) return undefined;
+    for (const deal of this.deals) {
+      const payment = deal.terms.payment;
+      if (!payment || !this.due(state, deal) || deal.paid >= payment.amount) continue;
+      const key = `${state.round}:${deal.id}`;
+      if (this.asked.has(key)) continue;
+      this.asked.add(key);
+      const debtor = state.players[payment.from];
+      const left = payment.amount - deal.paid;
+      const tradeGoods = Math.min(left, debtor.tradeGoods);
+      const commodities = Math.min(left - tradeGoods, debtor.commodities);
+      if (tradeGoods + commodities === 0) continue;
+      const action: GameAction = {
+        type: "PROPOSE_TRANSACTION",
+        to: payment.from,
+        give: {},
+        receive: { ...(tradeGoods ? { tradeGoods } : {}), ...(commodities ? { commodities } : {}) },
+      };
+      if (!applyAction(state, payment.to, action).ok) continue;
+      deal.couldPay = true;
+      this.say(state, `${label(state, payment.to)} asks ${label(state, payment.from)} for the ${goods(left)} owed under deal #${deal.id}.`);
+      return { player: payment.to, action };
+    }
+    return undefined;
   }
 
   /** Trade goods `debtor` owes `creditor` now. */

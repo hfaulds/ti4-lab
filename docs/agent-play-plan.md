@@ -78,10 +78,9 @@ game loop ──► router ──► low-stakes? ──► scripted bot answers
 
 ### The router
 
-The scripted bot handles low-stakes decisions: hit assignment, discards,
-token redistribution, tie-breaks, starting units, agenda votes, and steps
-inside a move the agent has already chosen. The agent handles the real
-choices:
+The scripted bot handles decisions with nothing to choose between,
+starting units, and steps inside a move the agent has already chosen
+(which ships move). The agent handles the real choices:
 
 - picking a strategy card,
 - what to do on each action-phase turn,
@@ -89,7 +88,16 @@ choices:
 - research,
 - what to score and how to pay,
 - whether to retreat,
-- trade offers.
+- trade offers,
+- reactions, agenda votes (which planets to exhaust) and tie-breaks,
+- combat choices: which units take hits, space cannon, bombardment and
+  landings,
+- upkeep: placing new command tokens, discards at the hand limit, the
+  secret returned over the limit, and Politics' agenda order.
+
+Reactions, votes, combat and upkeep go to the agent only when its menu
+holds more than one meaningfully different option (`CHOICE_PROMPTS` and
+`CHOICE_STEPS`), so a long combat does not cost a model call per roll.
 
 Routing rules are code, logged per decision, and easy to change.
 

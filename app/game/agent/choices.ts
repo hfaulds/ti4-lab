@@ -1,8 +1,10 @@
 /**
  * The agent's choices at reaction windows and in the agenda phase: each
  * card, ability and note it could use there, with the targets worth
- * naming, its votes, and the speaker's tie-breaks. The scripted bot's own
- * choice always comes first, so taking the first option plays its game.
+ * naming, its votes, and the speaker's tie-breaks; and, through
+ * combatChoices.ts and upkeepChoices.ts, its combat and upkeep choices.
+ * The scripted bot's own choice always comes first, so taking the first
+ * option plays its game.
  */
 import { PlayerId } from "~/types";
 import {
@@ -24,10 +26,16 @@ import { EffectTargets, GameState, Prompt, Reaction, WindowId } from "../types";
 import { agendaOutcomes, playerByName, tallyVotes } from "../engine/agenda";
 import { controlledPlanets, planetInfluence, planetResources } from "../engine/board";
 import { victoryPoints } from "../engine/control";
-import { openPrompts, totalUnits } from "../engine/helpers";
+import { hasTech, openPrompts, totalUnits } from "../engine/helpers";
+import { hasCommander } from "../engine/leaders";
 import { applyAction } from "../engine/index";
 import { effectFor, reactionAction, reactionName } from "../engine/reactions";
 import { playerLabel, systemLabel } from "./describe";
+import { reservationFor } from "./payment";
+import { choiceStep, combatMoment, describeCombatChoice, withCombatChoices } from "./combatChoices";
+import { describeUpkeepChoice, upkeepMoment, withUpkeepChoices } from "./upkeepChoices";
+
+export { choiceStep, withStepChoices } from "./combatChoices";
 
 /** Prompts the agent answers when they hold more than one real choice. */
 export const CHOICE_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
@@ -35,6 +43,12 @@ export const CHOICE_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"
   "vote",
   "breakTie",
   "research",
+  "assignHits",
+  "spaceCannon",
+  "redistribute",
+  "discardActionCards",
+  "returnSecret",
+  "politicsAgenda",
 ]);
 
 type Window = Extract<Prompt, { kind: "window" }>;
@@ -69,6 +83,13 @@ export function withPromptChoices(
       const outcomes = rankedOutcomes(state, prompt.player, prompt.outcomes);
       return [top, ...outcomes.map((outcome): GameAction => ({ type: "BREAK_TIE", outcome }))];
     }
+    case "assignHits":
+    case "spaceCannon":
+      return withCombatChoices(state, prompt, top);
+    case "redistribute":
+    case "discardActionCards":
+    case "politicsAgenda":
+      return withUpkeepChoices(state, prompt, top);
     default:
       return [top, ...rest];
   }
@@ -231,9 +252,30 @@ function votingPlanets(state: GameState, id: PlayerId) {
     );
 }
 
+/** The fewest planets, taken in this order, worth `needed` votes (all of them if they fall short). */
+function fewestPlanets(state: GameState, planets: string[], needed: number) {
+  const chosen: string[] = [];
+  let votes = 0;
+  for (const planet of planets) {
+    if (votes >= needed) break;
+    chosen.push(planet);
+    votes += planetInfluence(state, planet);
+  }
+  return chosen;
+}
+
+type CastVotes = Extract<GameAction, { type: "CAST_VOTES" }>;
+
 /**
- * Votes for each outcome: the fewest planets that would put it ahead of
- * the votes cast so far, and every planet the player has ready.
+ * Votes for each outcome. First the fewest planets that would put it ahead
+ * of the votes cast so far, cheapest planets first, and every ready planet.
+ * Then other planets to exhaust for the same lead, since exhausted planets
+ * pay for nothing in the next round: those with the fewest resources
+ * first; keeping ready the planets held for the objective the player is
+ * working on; all but those; and the votes the engine counts itself from
+ * the player's technology and commander (Predictive Intelligence, trade
+ * goods for votes). The menu drops repeats and keeps the first twelve, so
+ * agendas with many outcomes show fewer of the later options.
  */
 function voteChoices(state: GameState, id: PlayerId): GameAction[] {
   const card = state.agenda?.card;
@@ -242,24 +284,44 @@ function voteChoices(state: GameState, id: PlayerId): GameAction[] {
   if (representativeGovernment(state)) {
     return outcomes.map((outcome): GameAction => ({ type: "CAST_VOTES", outcome, planets: [] }));
   }
+  const player = state.players[id];
   const planets = votingPlanets(state, id);
-  if (planets.length === 0) return [];
+  const predictive = hasTech(state, id, "pi") && !player.exhaustedTechnologies.includes("pi");
+  const goods = hasCommander(state, id, "hacancommander") ? player.tradeGoods : 0;
+  if (planets.length === 0 && !predictive && goods === 0) return [];
   const totals = tallyVotes(state);
+  const needed = (outcome: string) => {
+    const rival = Math.max(0, ...[...totals].filter(([o]) => o !== outcome).map(([, v]) => v));
+    return Math.max(1, rival + 1 - (totals.get(outcome) ?? 0));
+  };
+  const reserved = new Set(reservationFor(state, id).planets);
+  const unreserved = planets.filter((p) => !reserved.has(p));
+  const byResources = [...planets].sort(
+    (a, b) =>
+      planetResources(state, a) - planetResources(state, b) ||
+      planetInfluence(state, b) - planetInfluence(state, a) ||
+      a.localeCompare(b),
+  );
+  // Planets in one order, so the same set is the same option.
+  const vote = (outcome: string, chosen: string[], extra: Partial<CastVotes> = {}): GameAction[] =>
+    chosen.length > 0 || extra.predictive || extra.tradeGoods
+      ? [{ type: "CAST_VOTES", outcome, planets: planets.filter((p) => chosen.includes(p)), ...extra }]
+      : [];
   const actions: GameAction[] = [];
   for (const outcome of outcomes) {
-    const rival = Math.max(0, ...[...totals].filter(([o]) => o !== outcome).map(([, v]) => v));
-    const needed = Math.max(1, rival + 1 - (totals.get(outcome) ?? 0));
-    const fewest: string[] = [];
-    let votes = 0;
-    for (const planet of planets) {
-      if (votes >= needed) break;
-      fewest.push(planet);
-      votes += planetInfluence(state, planet);
-    }
-    actions.push({ type: "CAST_VOTES", outcome, planets: fewest });
-    if (fewest.length < planets.length) {
-      actions.push({ type: "CAST_VOTES", outcome, planets: [...planets] });
-    }
+    const fewest = fewestPlanets(state, planets, needed(outcome));
+    actions.push(...vote(outcome, fewest));
+    if (fewest.length < planets.length) actions.push(...vote(outcome, [...planets]));
+  }
+  for (const outcome of outcomes) {
+    const need = needed(outcome);
+    actions.push(
+      ...vote(outcome, fewestPlanets(state, byResources, need)),
+      ...vote(outcome, fewestPlanets(state, unreserved, need)),
+      ...(reserved.size > 0 ? vote(outcome, unreserved) : []),
+      ...(predictive ? vote(outcome, fewestPlanets(state, planets, need - 3), { predictive: true }) : []),
+      ...(goods > 0 ? vote(outcome, [], { tradeGoods: Math.min(goods, Math.ceil(need / 2)) }) : []),
+    );
   }
   return actions;
 }
@@ -367,6 +429,21 @@ const readyValue = (state: GameState, id: PlayerId, without: string[]) => {
   };
 };
 
+/**
+ * Votes a vote would cast, as the engine counts them (abilities such as
+ * Zeal add to the planets' influence), or the influence if it cannot say.
+ */
+function votesCast(state: GameState, seat: PlayerId, action: GameAction & { type: "CAST_VOTES" }) {
+  const influence = action.planets.reduce((sum, p) => sum + planetInfluence(state, p), 0);
+  try {
+    const result = applyAction(state, seat, action);
+    if (!result.ok) return influence;
+    return result.state.agenda?.votes.find((v) => v.player === seat)?.votes ?? influence;
+  } catch {
+    return influence;
+  }
+}
+
 /** Menu text for the moves this module offers, or undefined for any other move. */
 export function describeChoice(
   state: GameState,
@@ -374,7 +451,10 @@ export function describeChoice(
   action: GameAction,
 ): string | undefined {
   const [prompt] = openPrompts(state);
-  if (!prompt || prompt.player !== seat || !CHOICE_PROMPTS.has(prompt.kind)) return undefined;
+  if (!prompt) return choiceStep(state, seat) ? describeCombatChoice(state, seat, action) : undefined;
+  if (prompt.player !== seat || !CHOICE_PROMPTS.has(prompt.kind)) return undefined;
+  const own = describeCombatChoice(state, seat, action) ?? describeUpkeepChoice(state, seat, action);
+  if (own) return own;
   const play = (reaction: Reaction, targets?: EffectTargets) =>
     `Play ${reactionName(reaction)} (${reactionKind(reaction)})${targetsText(state, targets)}: ` +
     reactionText(state, reaction);
@@ -392,13 +472,22 @@ export function describeChoice(
       if (action.outcome === undefined || !card) return "Abstain: cast no votes and keep your planets ready";
       const effect = outcomeEffect(card, action.outcome);
       const outcome = `${outcomeLabel(state, action.outcome)}${effect ? `. Outcome: ${effect}` : ""}`;
-      if (action.planets.length === 0) return `Vote with your 1 vote (Representative Government) for ${outcome}`;
-      const votes = action.planets.reduce((sum, p) => sum + planetInfluence(state, p), 0);
+      if (action.planets.length === 0 && !action.predictive && !action.tradeGoods) {
+        return `Vote with your 1 vote (Representative Government) for ${outcome}`;
+      }
       const left = readyValue(state, seat, action.planets);
-      return `Vote with ${votes} votes, exhausting ${action.planets
-        .map((p) => `${p} ${planetResources(state, p)}/${planetInfluence(state, p)}`)
-        .join(", ")} (they stay exhausted through the next round; ` +
-        `${left.resources} resources and ${left.influence} influence stay ready), for ${outcome}`;
+      const parts = [
+        action.planets.length
+          ? `exhausting ${action.planets
+              .map((p) => `${p} ${planetResources(state, p)}/${planetInfluence(state, p)}`)
+              .join(", ")} (they stay exhausted through the next round; ` +
+            `${left.resources} resources and ${left.influence} influence stay ready)`
+          : "exhausting no planets",
+        action.predictive ? "exhausting Predictive Intelligence for 3 more votes" : "",
+        action.tradeGoods ? `spending ${action.tradeGoods} trade goods for 2 votes each` : "",
+      ].filter(Boolean);
+      const votes = votesCast(state, seat, action);
+      return `Vote with ${votes} vote${votes === 1 ? "" : "s"}, ${parts.join(", ")}, for ${outcome}`;
     }
     case "BREAK_TIE": {
       const card = state.agenda?.card;
@@ -540,13 +629,18 @@ function agendaLines(state: GameState, seat: PlayerId): string[] {
 }
 
 /**
- * What the agent is deciding at a window, a vote or a tie-break: the
- * moment, the agenda, and the cards it holds. Empty for any other decision.
+ * What the agent is deciding at a window, a vote, a tie-break, a combat
+ * or upkeep choice: the moment, the agenda, and the cards it holds. Empty
+ * for any other decision.
  */
 export function describeMoment(state: GameState, seat: PlayerId): string {
   const [prompt] = openPrompts(state);
-  if (!prompt || prompt.player !== seat || !CHOICE_PROMPTS.has(prompt.kind)) return "";
-  const lines = ["## This decision"];
+  if (!prompt) {
+    if (!choiceStep(state, seat)) return "";
+    return ["## This decision", ...combatMoment(state, seat)].join("\n");
+  }
+  if (prompt.player !== seat || !CHOICE_PROMPTS.has(prompt.kind)) return "";
+  const lines = ["## This decision", ...combatMoment(state, seat), ...upkeepMoment(state, seat)];
   if (prompt.kind === "window") lines.push(...windowLines(state, prompt));
   if (prompt.kind === "vote") lines.push("Cast your votes on the agenda, or abstain.");
   if (prompt.kind === "breakTie") lines.push("As speaker, choose the outcome: the vote was tied, or nobody voted.");

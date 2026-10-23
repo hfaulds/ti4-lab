@@ -99,7 +99,7 @@ export function systemLabel(state: GameState, key: SystemKey) {
   return `${systemRef(state, key)} ${planets}`;
 }
 
-function unitsLabel(group: UnitGroup | undefined) {
+export function unitsLabel(group: UnitGroup | undefined) {
   return unitTypes(group)
     .map((type) => {
       const stack = group![type]!;
@@ -851,7 +851,7 @@ export function describeAction(state: GameState, seat: PlayerId, action: GameAct
         );
       }
       return `Tactical action in ${systemLabel(state, action.system)}: ${parts.join("; ")}. ` +
-        `Bot's estimate of the gain: ${(plan?.value ?? 0).toFixed(1)}. The bot plays out movement and landing.`;
+        `Bot's estimate of the gain: ${(plan?.value ?? 0).toFixed(1)}. The bot plays out movement; you choose bombardment and landings where there is a choice.`;
     }
     case "STRATEGIC_ACTION":
       return `Play ${payloadName(action.payload)} (primary): ${payloadLabel(state, action.payload, seat)}`;
@@ -918,6 +918,8 @@ export function describeAction(state: GameState, seat: PlayerId, action: GameAct
       return `Play ${promissoryNotesById[action.note]?.name ?? action.note} (P${action.owner}'s note)${targetsLabel(state, action.targets)}`;
     case "CHOOSE_SECRET":
       return `Keep the secret objective ${objectiveLine(state, seat, action.keep).slice(2)}`;
+    case "RETURN_SECRET":
+      return `Return the secret objective ${objectiveLine(state, seat, action.objective).slice(2)}`;
     case "PASS":
       return "Pass for the rest of the round";
     case "END_TURN":

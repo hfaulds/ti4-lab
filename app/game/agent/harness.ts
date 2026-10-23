@@ -32,7 +32,14 @@ import {
   productionChoices,
 } from "./scriptedBot";
 import { lookup, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
-import { CHOICE_PROMPTS, describeChoice, describeMoment, withPromptChoices } from "./choices";
+import {
+  CHOICE_PROMPTS,
+  choiceStep,
+  describeChoice,
+  describeMoment,
+  withPromptChoices,
+  withStepChoices,
+} from "./choices";
 import { formatPinnedLessons, guideSearch, lessonLabel } from "./guides";
 import { isSupportSwap, supportSwaps, TableTalk, TalkLog } from "./talk";
 import type { KnowledgeBase } from "~/knowledge/search";
@@ -90,7 +97,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 5;
+export const ROUTING_VERSION = 6;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -99,7 +106,7 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
   if (prompt) {
     if (!seats.includes(prompt.player)) return undefined;
     if (AGENT_PROMPTS.has(prompt.kind)) return prompt.player;
-    // Windows, votes and tie-breaks only when there is more than one thing to do.
+    // Windows, votes, tie-breaks, hits and upkeep only when there is more than one thing to do.
     if (CHOICE_PROMPTS.has(prompt.kind) && buildMenu(state, prompt.player).length > 1) {
       return prompt.player;
     }
@@ -111,6 +118,8 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
   const active = state.activePlayer;
   if (active === undefined || !seats.includes(active)) return undefined;
   if (state.phase === "strategy") return active;
+  // Bombardment and landings only when there is more than one way to go.
+  if (choiceStep(state, active)) return buildMenu(state, active).length > 1 ? active : undefined;
   // The agent decides its own builds once its ships have moved.
   if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "production") {
     return active;
@@ -287,11 +296,22 @@ export function buildMenu(
     }
   };
   const [prompt] = openPrompts(state);
+  const step = prompt ? undefined : choiceStep(state, player);
   offer(
     prompt && CHOICE_PROMPTS.has(prompt.kind)
       ? withPromptChoices(state, prompt, ranked.actions)
-      : withEverySecondary(state, player, ranked.actions),
+      : step
+        ? withStepChoices(state, player, step, ranked.actions)
+        : withEverySecondary(state, player, ranked.actions),
   );
+  // Bombardment and landings: the step's choices are the whole menu.
+  if (step) {
+    return legal.map((action, i) => ({
+      label: LABELS[i],
+      text: describeChoice(state, player, action) ?? describeAction(state, player, action),
+      action,
+    }));
+  }
   // A points swap offered to the agent: both answers are its to choose.
   const [pending] = state.transactions;
   if (pending?.to === player) {

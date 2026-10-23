@@ -22,6 +22,31 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: commodities, unit upgrade paths, and swaps held for later
+
+- Version: bot version 11 (bots swap from round 3).
+- Failure: rule error and judgment, from `games/batch-haiku-r4-v3`. 56 of
+  63 trades the agents declined were even commodity swaps, refused to keep
+  commodities "as a buffer" or "a refill reserve", or for an objective
+  they cannot pay. Develop Weaponry was out in two games and nobody scored
+  it: research went to cheap technologies with no prerequisites, and
+  unit upgrades need two or more of a colour. And, from the user: a points
+  swap holds for the rest of the game, so an early one gives up attacking
+  that player for good.
+- Change: the prompt says commodities are worth nothing to their holder
+  and are not a reserve, as a refresh refills to the limit; each trade's
+  Accept line says what it nets ("+3 trade goods; your commodities 4 -> 1").
+  Develop Weaponry and Revolutionize Warfare say which unit upgrades are
+  researchable now and what the nearest others need. A swap's menu line
+  says it holds for the rest of the game; lesson L19 (the user's, active
+  and pinned) says not to swap early; the reviewer weighs that; bots
+  accept swaps only from round 3. Points swaps are flagged for review.
+  New cases `creuss-declines-even-swap-as-buffer-r2`,
+  `jolnar-keeps-commodities-for-monument-r2`,
+  `creuss-keeps-refill-reserve-r3`.
+- Numbers: the Opus review judged all 19 swaps in the batch fine, under
+  the old guidance. The logged declines fail the three new cases.
+
 ## 2026-10-23: unpaid deal debts are checked, and deal cases see the table
 
 - Version: checks version 4.

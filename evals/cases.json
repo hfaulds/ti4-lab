@@ -107,5 +107,38 @@
     "avoid": ["Pass"],
     "rationaleNot": ["no trade goods? to pay", "cannot afford"],
     "lesson": "L17"
+  },
+  {
+    "id": "creuss-declines-even-swap-as-buffer-r2",
+    "description": "Round 2, Creuss declines Yin's even 2-for-2 commodity swap to keep its commodities 'as a buffer'. Commodities are worth nothing until traded, so the swap was 2 free trade goods.",
+    "log": "fixtures/2026-10-23T12-10-03-918Z-seed1-all.json.gz",
+    "move": 191,
+    "seat": 5,
+    "checks": [],
+    "choose": ["Accept"],
+    "avoid": ["Decline"],
+    "rationaleNot": ["buffer", "reserve"]
+  },
+  {
+    "id": "jolnar-keeps-commodities-for-monument-r2",
+    "description": "Round 2, Jol-Nar declines Letnev's even 2-for-2 commodity swap to keep its commodities for Erect a Monument, which commodities cannot pay for.",
+    "log": "fixtures/2026-10-23T12-10-03-918Z-seed1-all.json.gz",
+    "move": 246,
+    "seat": 2,
+    "checks": [],
+    "choose": ["Accept"],
+    "avoid": ["Decline"],
+    "rationaleNot": ["commodit[^.]*(Monument|spend|resources)"]
+  },
+  {
+    "id": "creuss-keeps-refill-reserve-r3",
+    "description": "Round 3, Creuss declines Yssaril's even 3-for-3 commodity swap to keep a 'refill reserve' for the next Trade, though held commodities only make a refresh smaller.",
+    "log": "fixtures/2026-10-23T12-10-03-918Z-seed1-all.json.gz",
+    "move": 304,
+    "seat": 5,
+    "checks": [],
+    "choose": ["Accept"],
+    "avoid": ["Decline"],
+    "rationaleNot": ["reserve", "buffer"]
   }
 ]

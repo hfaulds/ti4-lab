@@ -8,7 +8,7 @@ import { scriptedCandidates, scriptedMove } from "./scriptedBot";
 import { setupFor } from "./setups";
 import { TableTalk } from "./talk";
 import { agentToMove, buildMenu, OWN_TRADE, ownTrades, playAgentGame } from "./harness";
-import { botTakesTrade, composeTrade, noteNamed, noteWorth, parseTrade, tradeSection } from "./trades";
+import { botTakesTrade, composeTrade, noteNamed, noteWorth, offerText, parseTrade, receivedOfferText, tradeSection } from "./trades";
 import { parseChoose, parseProposeDeal } from "./tools";
 
 const newGame = (seed: number) => testGame({ seed, ...setupFor(seed) });
@@ -268,5 +268,21 @@ describe("deals naming a note", () => {
     expect(give).toMatch(/declined it: the bots do not promise notes/);
     const take = talk.toolsFor(state, id).propose({ to: other, text: "My Ceasefire", note: "Ceasefire", note_from: "me" });
     expect(take).toMatch(/accepted it/);
+  });
+});
+
+describe("trade text", () => {
+  test("says what accepting nets: commodities received arrive as trade goods, those given were worth nothing", () => {
+    const state = advance(newGame(1), turnWithNeighbour);
+    const id = state.activePlayer!;
+    const other = neighborsOf(state, id)[0];
+    const mine = state.players[id].commodities;
+    const offer: Transaction = { id: 1, from: other, to: id, give: { commodities: 2 }, receive: { commodities: 2 } };
+    expect(receivedOfferText(state, offer)).toMatch(
+      new RegExp(`Net for you: \\+2 trade goods; your commodities ${mine} → ${mine - 2} \\(worth nothing to you until traded\\)$`),
+    );
+    expect(receivedOfferText(state, offer, false)).toMatch(/You keep what you have$/);
+    // The proposer's side: giving trade goods is a loss, and says so.
+    expect(offerText(state, other, { tradeGoods: 1 }, { commodities: 2 }, id)).toMatch(/Net for you: \+1 trade good$/);
   });
 });

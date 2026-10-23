@@ -56,6 +56,7 @@ import {
 } from "../engine/board";
 import { countOf, openPrompts, totalUnits, unitOf, unitTypes } from "../engine/helpers";
 import { objectiveProgress, objectiveStatus } from "../engine/objectives";
+import { missingPrerequisites, researchableTechnologies } from "../engine/technology";
 import { reactionName } from "../engine/reactions";
 import { moveBonus } from "../engine/tactical";
 import { GameView, viewFor } from "../view";
@@ -140,7 +141,9 @@ function describePlayers(state: GameState, seat: PlayerId, agents: PlayerId[]) {
         "Bots follow the current X-1 meta: a free refresh from a bot comes with a deal to pay it a trade good in a later trade. " +
         "A bot takes a trade with promissory notes, relic fragments or action cards in it when what it receives is worth at " +
         "least what it gives, at fixed prices in trade goods: Support for the Throne 6, Trade Agreement half its owner's " +
-        "commodity limit (rounded up), any other note, fragment or card 1. It never proposes such trades itself.",
+        "commodity limit (rounded up), any other note, fragment or card 1. It never proposes such trades itself. " +
+        "It accepts a points swap from round 3 on, from a player with a clean record who would not then be a point from winning, " +
+        "and never proposes one.",
     );
   }
   if (models.length > 0) {
@@ -239,7 +242,62 @@ function objectiveLine(state: GameState, seat: PlayerId, id: string, scoredBy?: 
       (scoredBy?.includes(seat) ? "" : ", which does not stop you scoring it too")
     : "";
   const ready = status.cost && !scoredBy?.includes(seat) ? spendable(state, seat, status.cost) : "";
-  return `- ${data?.name ?? id} [${data?.points ?? "?"} VP]${when}: ${data?.text ?? ""} — ${yours}${cost}${scored}${ready}`;
+  const path = UNIT_UPGRADE_OBJECTIVES.has(id) && !scoredBy?.includes(seat) ? `. ${upgradePath(state, seat)}` : "";
+  return `- ${data?.name ?? id} [${data?.points ?? "?"} VP]${when}: ${data?.text ?? ""} — ${yours}${cost}${scored}${ready}${path}`;
+}
+
+/** Objectives that count unit upgrade technologies (Develop Weaponry, Revolutionize Warfare). */
+const UNIT_UPGRADE_OBJECTIVES = new Set(["develop", "revolutionize"]);
+/** Unit upgrades named as researchable now, and as next nearest. */
+const UPGRADES_SHOWN = 3;
+
+/**
+ * The way to more unit upgrades: those the seat could research now, its
+ * ready planets' technology specialties standing in for missing
+ * prerequisites, and what the nearest others still need. Upgrades take two
+ * or more prerequisites of a colour, so they are worth planning rounds ahead.
+ */
+function upgradePath(state: GameState, seat: PlayerId) {
+  const owned = state.players[seat].technologies.filter((t) => technologiesById[t]?.unitUpgrade);
+  const skips = Object.values(state.planets)
+    .filter((p) => p.controller === seat && !p.exhausted)
+    .flatMap((p) => planetTechSpecialties(state, p.name));
+  const options = researchableTechnologies(state, seat)
+    .filter((t) => t.unitUpgrade)
+    .map((t) => {
+      const missing = [...missingPrerequisites(state, seat, t.id)];
+      const free = [...skips];
+      const left = missing.filter((color) => {
+        const i = free.indexOf(color);
+        if (i < 0) return true;
+        free.splice(i, 1);
+        return false;
+      });
+      return { name: t.name, missing, left };
+    })
+    .sort((a, b) => a.left.length - b.left.length || a.missing.length - b.missing.length);
+  const now = options.filter((o) => o.left.length === 0);
+  const later = options.filter((o) => o.left.length > 0);
+  const colours = (list: string[]) => {
+    const counts = new Map<string, number>();
+    for (const c of list) counts.set(c, (counts.get(c) ?? 0) + 1);
+    return [...counts]
+      .map(([c, n]) => (n === 1 ? `another ${c.toLowerCase()} technology` : `${n} more ${c.toLowerCase()} technologies`))
+      .join(" and ");
+  };
+  const parts = [
+    `You own ${owned.length} unit upgrade${owned.length === 1 ? "" : "s"}${owned.length ? ` (${owned.map((t) => technologiesById[t]?.name ?? t).join(", ")})` : ""}`,
+    now.length
+      ? `researchable now: ${now
+          .slice(0, UPGRADES_SHOWN)
+          .map((o) => `${o.name}${o.missing.length ? ` (with ${o.missing.length === 1 ? "a skip" : `${o.missing.length} skips`} from your ready planets)` : ""}`)
+          .join(", ")}`
+      : "none researchable now",
+    later.length
+      ? `nearest others: ${later.slice(0, UPGRADES_SHOWN).map((o) => `${o.name} needs ${colours(o.left)}`).join("; ")}`
+      : "",
+  ].filter(Boolean);
+  return `${parts.join("; ")}`;
 }
 
 /**
@@ -1038,19 +1096,20 @@ export function describeAction(state: GameState, seat: PlayerId, action: GameAct
       if (swap) {
         return (
           `Offer ${playerLabel(state, action.to)} a points swap: your Support for the Throne for theirs. Each of you ` +
-          "gains 1 VP while holding the other's, and loses it by activating a system holding the other's units"
+          "gains 1 VP while holding the other's, and loses it by activating a system holding the other's units. " +
+          "It holds for the rest of the game: from now on, attacking them, or moving into a system they hold units in, costs you the point"
         );
       }
-      return offerText(state, action.to, action.give, action.receive);
+      return offerText(state, action.to, action.give, action.receive, seat);
     }
     case "ANSWER_TRANSACTION": {
       const offer = state.transactions.find((t) => t.id === action.transaction);
       const swap = offer && isSupportSwap(offer);
       const what = swap
         ? `${playerLabel(state, offer.from)}'s points swap (your Support for the Throne for theirs: ` +
-          "1 VP each, lost by whichever activates a system holding the other's units)"
+          "1 VP each, lost by whichever activates a system holding the other's units, for the rest of the game)"
         : offer
-          ? receivedOfferText(state, offer)
+          ? receivedOfferText(state, offer, action.accept)
           : "the trade offered to you";
       return `${action.accept ? "Accept" : "Decline"} ${what}`;
     }

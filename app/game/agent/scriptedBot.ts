@@ -108,7 +108,7 @@ import {
 } from "./payment";
 
 /** Bumped whenever the bot's behaviour changes, for replay attribution. */
-export const SCRIPTED_BOT_VERSION = 10;
+export const SCRIPTED_BOT_VERSION = 11;
 
 export type ScriptedMove = {
   player: PlayerId;

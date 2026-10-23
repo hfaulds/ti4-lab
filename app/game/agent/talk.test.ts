@@ -285,7 +285,8 @@ describe("table talk in a game", () => {
 
 describe("points swaps", () => {
   const setup = () => {
-    const state = advance(newGame(1), turnWithNeighbour);
+    // Bots take swaps from round 3 on; the turn is moved there.
+    const state = { ...advance(newGame(1), turnWithNeighbour), round: 3 };
     const id = state.activePlayer!;
     const [swap] = supportSwaps(state, id) as Extract<GameAction, { type: "PROPOSE_TRANSACTION" }>[];
     return { state, id, other: swap.to, swap };
@@ -304,6 +305,8 @@ describe("points swaps", () => {
     const { state, id, other } = setup();
     const talk = new TableTalk();
     expect(talk.acceptsSwap(state, other, id)).toBe(true);
+    // Not early: a swap rules out attacking the partner for the rest of the game.
+    expect(talk.acceptsSwap({ ...state, round: 2 }, other, id)).toBe(false);
     const close = structuredClone(state);
     close.players[id].bonusVictoryPoints = 8 - victoryPoints(state, id);
     expect(talk.acceptsSwap(close, other, id)).toBe(false);

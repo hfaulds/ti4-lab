@@ -97,6 +97,8 @@ export type TalkLog = { messages: Message[]; deals: Deal[]; events: TalkEvent[] 
 export const worth = (side: TransactionSide) =>
   (side.tradeGoods ?? 0) + (side.commodities ?? 0);
 
+/** The first round a bot will swap Support for the Throne (see acceptsSwap). */
+const FIRST_SWAP_ROUND = 3;
 /** Victory points that win the game. */
 const GOAL = 10;
 /** The round by which the public objectives usually run out. */
@@ -658,10 +660,17 @@ export class TableTalk {
   /**
    * A bot's answer to a points swap: it takes the point from a player who
    * has broken no deal, unless the point it gives would bring that player
-   * within a point of winning.
+   * within a point of winning. Not before round 3: a swap rules out
+   * attacking that player for the rest of the game, which is worth keeping
+   * open while the map is still being settled.
    */
   acceptsSwap(state: GameState, me: PlayerId, from: PlayerId) {
-    return this.trusted(from) && victoryPoints(state, from) + 1 < GOAL - 1 && holdsOwnSupport(state, me);
+    return (
+      state.round >= FIRST_SWAP_ROUND &&
+      this.trusted(from) &&
+      victoryPoints(state, from) + 1 < GOAL - 1 &&
+      holdsOwnSupport(state, me)
+    );
   }
 
   // --- The agent's side -------------------------------------------------------------

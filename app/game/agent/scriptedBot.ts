@@ -550,6 +550,28 @@ export function poolsAfterGaining(
   return pools;
 }
 
+/**
+ * Pools after adding every token gained to one pool, for an agent choosing
+ * where its tokens go. The fleet pool overflows into tactics under Fleet
+ * Regulations.
+ */
+export function poolsWith(
+  state: GameState,
+  id: PlayerId,
+  gained: number,
+  pool: keyof CommandPools,
+): CommandPools {
+  const pools = { ...state.players[id].pools };
+  const received = Math.min(gained, tokenRoom(state, id));
+  pools[pool] += received;
+  const limit = fleetPoolLimit(state);
+  if (pools.fleet > limit) {
+    pools.tactic += pools.fleet - limit;
+    pools.fleet = limit;
+  }
+  return pools;
+}
+
 // --- Strategy phase ---------------------------------------------------------
 
 const CARD_PRIORITY: Record<StrategyKind, number> = {
@@ -1611,14 +1633,19 @@ function withTechnology(state: GameState, id: PlayerId, tech: string): GameState
 
 // --- Strategy cards -----------------------------------------------------------
 
-function structurePlacements(state: GameState, id: PlayerId): StructurePlacement[][] {
+/**
+ * Planets for Construction, best first: space docks outside the home
+ * system and systems that already have one, by resources; PDS where there
+ * are fewest, at home first, then the most valuable planets.
+ */
+function structureSites(state: GameState, id: PlayerId) {
   const player = state.players[id];
   const planets = controlledPlanets(state, id).map((p) => p.name);
   const hasDock = (system: SystemKey) =>
     state.systems[system].planets.some(
       (name) => countOf(state.planets[name].units[id], "spacedock") > 0,
     );
-  const dockSite = planets
+  const dockSites = planets
     .filter((name) => {
       const system = state.planets[name].system;
       return system !== player.home && !hasDock(system);
@@ -1626,7 +1653,7 @@ function structurePlacements(state: GameState, id: PlayerId): StructurePlacement
     .sort(
       (a, b) =>
         planetResources(state, b) - planetResources(state, a) || a.localeCompare(b),
-    )[0];
+    );
   const pdsSites = [...planets].sort(
     (a, b) =>
       countOf(state.planets[a].units[id], "pds") -
@@ -1636,6 +1663,12 @@ function structurePlacements(state: GameState, id: PlayerId): StructurePlacement
       planetValue(state, id, b) - planetValue(state, id, a) ||
       a.localeCompare(b),
   );
+  return { dockSites, pdsSites };
+}
+
+function structurePlacements(state: GameState, id: PlayerId): StructurePlacement[][] {
+  const { dockSites, pdsSites } = structureSites(state, id);
+  const dockSite = dockSites[0];
   const options: StructurePlacement[][] = [];
   if (dockSite && pdsSites[0]) {
     options.push([
@@ -1808,6 +1841,10 @@ export function secondaryChoices(
         if (gains.has(gained)) continue;
         gains.add(gained);
         choices.push({ card: kind, influence, pools: poolsAfterGaining(state, id, gained) });
+        // Where the tokens go is the player's choice too.
+        for (const pool of ["tactic", "fleet"] as const) {
+          choices.push({ card: kind, influence, pools: poolsWith(state, id, gained, pool) });
+        }
       }
       return choices;
     }
@@ -1824,7 +1861,13 @@ export function secondaryChoices(
     case "construction": {
       const seen = new Set<string>();
       const choices: StrategicPayload[] = [];
-      for (const structure of structurePlacements(state, id).flat()) {
+      // The planner's sites first, then the next best of each kind.
+      const { dockSites, pdsSites } = structureSites(state, id);
+      const more: StructurePlacement[] = [
+        ...dockSites.slice(0, MORE_SITES).map((planet) => ({ type: "spacedock" as const, planet })),
+        ...pdsSites.slice(0, MORE_SITES).map((planet) => ({ type: "pds" as const, planet })),
+      ];
+      for (const structure of [...structurePlacements(state, id).flat(), ...more]) {
         const key = `${structure.type}:${structure.planet}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -1850,6 +1893,152 @@ export function secondaryChoices(
       const secrets = player.secretObjectives.length + player.scoredSecrets.length;
       return secrets < 3 ? [{ card: kind }] : [];
     }
+  }
+}
+
+/** Further sites, systems or technologies offered beyond the planner's own. */
+const MORE_SITES = 3;
+
+/**
+ * Other ways to play a base-game strategy card's primary than the bot's
+ * `primaryPayloads`, for an agent to choose between: how much Leadership
+ * buys and where the tokens go, which system Diplomacy locks, who becomes
+ * speaker, where Construction builds, who Trade refreshes for free, which
+ * token Warfare takes back and where it goes, and which technologies to
+ * research. Nothing is held back for objectives; the engine still decides
+ * what is legal. Most likely to matter first. Thunder's Edge cards, whose
+ * primaries differ, get only the bot's.
+ */
+export function primaryChoices(state: GameState, id: PlayerId, card: string): StrategicPayload[] {
+  if (strategyCardsById[card]?.source === "te") return [];
+  const player = state.players[id];
+  const kind = strategyKind(card);
+  const others = state.seating.filter((p) => p !== id && !state.players[p].eliminated);
+  switch (kind) {
+    case "leadership": {
+      const room = tokenRoom(state, id);
+      const spare = spendable(state, id, "influence");
+      const buys: { influence?: Payment; gained: number }[] = [{ gained: Math.min(3, room) }];
+      for (const amount of [3, 6, 9]) {
+        if (amount > spare || buys.at(-1)!.gained >= room) break;
+        const influence = findPayment(state, id, amount, "influence");
+        if (!influence) break;
+        const spent = influence.planets.reduce(
+          (sum, name) => sum + planetInfluence(state, name),
+          influence.tradeGoods,
+        );
+        const gained = Math.min(room, 3 + Math.floor(spent / 3));
+        if (gained > buys.at(-1)!.gained) buys.push({ influence, gained });
+      }
+      const pay = (influence?: Payment) => (influence ? { influence } : {});
+      return [
+        // Each amount with the planner's split, then all into tactics or the fleet.
+        ...buys.map((b) => ({ card: kind, ...pay(b.influence), pools: poolsAfterGaining(state, id, b.gained) })),
+        ...buys.flatMap((b) =>
+          (["tactic", "fleet"] as const).map((pool) => ({
+            card: kind,
+            ...pay(b.influence),
+            pools: poolsWith(state, id, b.gained, pool),
+          })),
+        ),
+      ];
+    }
+    case "diplomacy": {
+      const exhausted = controlledPlanets(state, id)
+        .filter((p) => p.exhausted)
+        .map((p) => p.name)
+        .sort((a, b) => planetValue(state, id, b) - planetValue(state, id, a) || a.localeCompare(b));
+      const ready = exhausted.slice(0, 2);
+      // Systems with a planet of the player's, threatened ones first, then the most valuable.
+      const worth = (key: SystemKey) =>
+        state.systems[key].planets
+          .filter((p) => state.planets[p].controller === id)
+          .reduce((sum, p) => sum + planetValue(state, id, p), 0);
+      const systems = [...new Set(controlledPlanets(state, id).map((p) => state.planets[p.name].system))]
+        .filter((key) => !state.systems[key].planets.includes(MECATOL_REX))
+        .sort(
+          (a, b) =>
+            Number(enemyShipsNear(state, id, b, 1)) - Number(enemyShipsNear(state, id, a, 1)) ||
+            worth(b) - worth(a) ||
+            a - b,
+        );
+      return systems.slice(0, MORE_SITES + 1).map((system) => ({ card: kind, system, ready }));
+    }
+    case "politics":
+      return others.filter((p) => p !== state.speaker).map((speaker) => ({ card: kind, speaker }));
+    case "construction": {
+      const { dockSites, pdsSites } = structureSites(state, id);
+      const dock = (planet: string): StructurePlacement => ({ type: "spacedock", planet });
+      const pds = (planet: string): StructurePlacement => ({ type: "pds", planet });
+      const choices: StrategicPayload[] = [];
+      // Another dock site with the best PDS, the best dock with another PDS, then PDS pairs.
+      for (const site of dockSites.slice(1, MORE_SITES)) {
+        choices.push({ card: kind, structures: pdsSites[0] ? [dock(site), pds(pdsSites[0])] : [dock(site)] });
+      }
+      if (dockSites[0]) {
+        for (const site of pdsSites.slice(1, MORE_SITES)) {
+          choices.push({ card: kind, structures: [dock(dockSites[0]), pds(site)] });
+        }
+      }
+      for (const site of pdsSites.slice(2, MORE_SITES + 1)) {
+        choices.push({ card: kind, structures: [pds(pdsSites[0]), pds(site)] });
+      }
+      return choices;
+    }
+    case "trade":
+      // Everyone, then each player alone.
+      return [others, ...others.map((p) => [p])]
+        .filter((allow) => allow.length > 0)
+        .map((allow) => ({ card: kind, allow }));
+    case "warfare": {
+      const tokens = Object.values(state.systems)
+        .filter((s) => s.commandTokens.includes(id))
+        .sort(
+          (a, b) =>
+            nonFighterShips(state, b.key, id) - nonFighterShips(state, a.key, id) ||
+            Number(b.key === player.home) - Number(a.key === player.home) ||
+            a.key - b.key,
+        )
+        .map((s) => s.key);
+      // The token taken back goes to tactics unless the player says otherwise.
+      return [
+        ...tokens.slice(0, MORE_SITES + 1).map((removeFrom) => ({ card: kind, removeFrom })),
+        ...tokens.slice(0, 1).flatMap((removeFrom) =>
+          (["fleet", "strategy"] as const).map((pool) => ({
+            card: kind,
+            removeFrom,
+            pools: { ...player.pools, [pool]: player.pools[pool] + 1 },
+          })),
+        ),
+      ];
+    }
+    case "technology": {
+      const options = researchOptions(state, id);
+      const choices: StrategicPayload[] = options
+        .slice(0, MORE_SITES + 1)
+        .map((research) => ({ card: kind, research }));
+      // The best technology with a different second one.
+      const [first] = options;
+      if (first) {
+        const payment = findPayment(state, id, SECOND_TECHNOLOGY_COST, "resources", {
+          ...NO_RESERVATION,
+          planets: first.skips ?? [],
+        });
+        if (payment) {
+          const seconds = researchOptions(withTechnology(state, id, first.technology), id, [
+            ...(first.skips ?? []),
+            ...payment.planets,
+          ]).filter((r) => r.technology !== first.technology);
+          for (const second of seconds.slice(0, MORE_SITES)) {
+            choices.push({ card: kind, research: first, second: { ...second, payment } });
+          }
+        }
+      }
+      return choices;
+    }
+    case "imperial":
+      // The bot already offers each objective it can score, and scoring none.
+      return [];
   }
 }
 

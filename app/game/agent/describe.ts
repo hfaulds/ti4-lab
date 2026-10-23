@@ -27,6 +27,7 @@ import {
 } from "../data";
 import { GameAction, ObjectivePayment, ShipMove, StrategicPayload } from "../actions";
 import {
+  CommandPools,
   EffectTargets,
   GameState,
   Payment,
@@ -581,12 +582,20 @@ function objectivePaymentLabel(payment: ObjectivePayment | undefined) {
 function payloadLabel(state: GameState, payload: StrategicPayload, seat: PlayerId) {
   switch (payload.card) {
     case "leadership":
-      return `pools become ${payload.pools.tactic}/${payload.pools.fleet}/${payload.pools.strategy} (tactic/fleet/strategy)` +
-        (payload.influence ? `, spending influence from ${paymentLabel(payload.influence)}` : "");
-    case "diplomacy":
-      return payload.ready.length ? `ready ${payload.ready.join(" and ")}` : "ready nothing";
+      return `gain ${tokensGained(state, seat, payload.pools)} command tokens` +
+        (payload.influence ? `, spending influence from ${paymentLabel(payload.influence)}` : "") +
+        `; pools become ${poolsLabel(payload.pools)}`;
+    case "diplomacy": {
+      const ready = payload.ready.length ? `ready ${payload.ready.join(" and ")}` : "ready nothing";
+      return payload.system !== undefined
+        ? `every other player places a command token in ${systemRef(state, payload.system)}, so none of them can ` +
+            `activate it this round; ${ready}`
+        : `${ready}; lock no system`;
+    }
     case "politics":
-      return payload.speaker !== undefined ? `make P${payload.speaker} speaker, draw 2 action cards` : "draw 2 action cards";
+      return payload.speaker !== undefined
+        ? `make ${payload.speaker === seat ? "yourself" : playerLabel(state, payload.speaker)} speaker, draw 2 action cards`
+        : "draw 2 action cards";
     case "construction":
       return payload.structures.length
         ? `build ${payload.structures.map((s) => `${s.type === "pds" ? "PDS" : "space dock"} on ${s.planet}`).join(" and ")}`
@@ -601,8 +610,9 @@ function payloadLabel(state: GameState, payload: StrategicPayload, seat: PlayerI
             liftNote(state, seat, state.players[seat].home, payload.production.units) +
             fighterNote(state, seat, payload.production.units)
         : payload.removeFrom !== undefined
-          ? `remove your command token from ${systemRef(state, payload.removeFrom)}${freedShips(state, seat, payload.removeFrom)}`
-          : "gain a tactic token";
+          ? `remove your command token from ${systemRef(state, payload.removeFrom)}${freedShips(state, seat, payload.removeFrom)}` +
+            `; it goes to your ${gainedPool(state, seat, payload.pools)} pool`
+          : "remove no command token, so gain none";
     case "technology": {
       const research = [payload.research, payload.second].filter(Boolean).map((r) => techName(r!.technology));
       const pay = payload.payment ? `, paying ${paymentLabel(payload.payment)}` : "";
@@ -613,6 +623,22 @@ function payloadLabel(state: GameState, payload: StrategicPayload, seat: PlayerI
         ? `score ${objectiveName(payload.objective)}${objectivePaymentLabel(payload.payment)}`
         : "score nothing (gain Mecatol VP or draw a secret)";
   }
+}
+
+const poolsLabel = (pools: CommandPools) =>
+  `${pools.tactic}/${pools.fleet}/${pools.strategy} (tactic/fleet/strategy)`;
+
+/** Command tokens a new split of the pools adds to the seat's. */
+const tokensGained = (state: GameState, seat: PlayerId, pools: CommandPools) => {
+  const now = state.players[seat].pools;
+  return pools.tactic + pools.fleet + pools.strategy - now.tactic - now.fleet - now.strategy;
+};
+
+/** Which pool Warfare's returned token goes to: tactics unless the pools say otherwise. */
+function gainedPool(state: GameState, seat: PlayerId, pools: CommandPools | undefined) {
+  if (!pools) return "tactic";
+  const now = state.players[seat].pools;
+  return (["tactic", "fleet", "strategy"] as const).find((p) => pools[p] > now[p]) ?? "tactic";
 }
 
 /** What a secondary does, which differs from the card's primary. */

@@ -30,9 +30,18 @@ import {
   secondaryChoices,
   secondarySkipReason,
   productionChoices,
+  primaryChoices,
 } from "./scriptedBot";
 import { lookup, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
-import { CHOICE_PROMPTS, describeChoice, describeMoment, withPromptChoices } from "./choices";
+import {
+  CHOICE_PROMPTS,
+  componentChoice,
+  componentChoices,
+  describeChoice,
+  describeComponent,
+  describeMoment,
+  withPromptChoices,
+} from "./choices";
 import { formatPinnedLessons, guideSearch, lessonLabel } from "./guides";
 import { isSupportSwap, supportSwaps, TableTalk, TalkLog } from "./talk";
 import type { KnowledgeBase } from "~/knowledge/search";
@@ -90,7 +99,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 5;
+export const ROUTING_VERSION = 6;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -131,6 +140,8 @@ export type Candidate = MenuEntry & {
   action: GameAction;
   /** For the one "Stall" option: every stall on offer, the first played by default. */
   stalls?: GameAction[];
+  /** For the one component action option: every play on offer, chosen in a second menu. */
+  components?: GameAction[];
 };
 
 /**
@@ -273,15 +284,19 @@ export function buildMenu(
   const seen = new Set<string>();
   const legal: GameAction[] = [];
   let activations = 0;
+  /** Whether a move is new to the menu and allowed, marking it seen. */
+  const fits = (action: GameAction) => {
+    const key = JSON.stringify(action);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (agentBoundaryProblem(state, player, action)) return false;
+    if (action.type === "ACTIVATE_SYSTEM" && activations >= MAX_ACTIVATIONS) return false;
+    return applyAction(state, player, action).ok;
+  };
   const offer = (candidates: GameAction[]) => {
     for (const action of candidates) {
       if (legal.length >= MAX_CANDIDATES) return;
-      const key = JSON.stringify(action);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (agentBoundaryProblem(state, player, action)) continue;
-      if (action.type === "ACTIVATE_SYSTEM" && activations >= MAX_ACTIVATIONS) continue;
-      if (!applyAction(state, player, action).ok) continue;
+      if (!fits(action)) continue;
       if (action.type === "ACTIVATE_SYSTEM") activations++;
       legal.push(action);
     }
@@ -316,17 +331,86 @@ export function buildMenu(
       ),
     );
   }
+  const ownTurn =
+    !prompt &&
+    !pending &&
+    state.phase === "action" &&
+    state.activePlayer === player &&
+    !state.tactical &&
+    state.actionsThisTurn === 0;
+  if (ownTurn) offerPrimaryVariants(state, player, legal, fits);
   legal.push(...stallsFor(state, player, legal));
+  // Card and ability plays the planner did not put on the menu.
+  const plays = ownTurn ? componentChoices(state, player).filter(fits) : [];
+  const grouped = plays.length > MAX_DIRECT_COMPONENTS;
+  if (!grouped) legal.push(...plays);
   // Activations that do nothing are one "Stall" option, where the first was.
   const stalls = legal.filter(
     (a) => a.type === "ACTIVATE_SYSTEM" && isStall(state, player, a.system),
   );
   const entries = legal.filter((a) => !stalls.includes(a) || a === stalls[0]);
-  return entries.map((action, i) => ({
+  const menu: Candidate[] = entries.map((action, i) => ({
     label: LABELS[i],
     ...(action === stalls[0]
       ? { text: stallChoice(stalls.length), stalls }
-      : { text: describeChoice(state, player, action) ?? describeAction(state, player, action) }),
+      : { text: menuText(state, player, action) }),
+    action,
+  }));
+  // Several more plays are one option, chosen from in a second menu.
+  if (grouped) {
+    menu.push({ label: LABELS[menu.length], text: componentChoice(plays), action: plays[0], components: plays });
+  }
+  return menu;
+}
+
+/** Component actions put straight on the menu; more become one option leading to a second menu. */
+const MAX_DIRECT_COMPONENTS = 2;
+/** Other ways to play a strategy card's primary, beyond the planner's own. */
+const MAX_PRIMARY_VARIANTS = 6;
+
+const menuText = (state: GameState, seat: PlayerId, action: GameAction) =>
+  describeChoice(state, seat, action) ??
+  describeComponent(state, seat, action) ??
+  describeAction(state, seat, action);
+
+/**
+ * Other ways to play each ready strategy card's primary (see
+ * `primaryChoices`). Every play of a card sits together, where the
+ * planner's first play of it was, so the first option stays the bot's.
+ */
+function offerPrimaryVariants(
+  state: GameState,
+  seat: PlayerId,
+  legal: GameAction[],
+  fits: (action: GameAction) => boolean,
+) {
+  for (const card of state.players[seat].strategyCards) {
+    if (card.exhausted) continue;
+    const kind = strategyKind(card.id);
+    const ofCard = (a: GameAction) => a.type === "STRATEGIC_ACTION" && a.payload.card === kind;
+    const variants: GameAction[] = [];
+    for (const payload of primaryChoices(state, seat, card.id)) {
+      if (variants.length >= MAX_PRIMARY_VARIANTS) break;
+      const action: GameAction = { type: "STRATEGIC_ACTION", payload };
+      if (fits(action)) variants.push(action);
+    }
+    const first = legal.findIndex(ofCard);
+    if (first < 0) {
+      legal.push(...variants);
+      continue;
+    }
+    const later = legal.filter((a, i) => i > first && ofCard(a));
+    const rest = legal.filter((a, i) => i <= first || !ofCard(a));
+    legal.splice(0, legal.length, ...rest);
+    legal.splice(first + 1, 0, ...later, ...variants);
+  }
+}
+
+/** The plays behind the component action option, as a second menu. */
+function componentMenu(state: GameState, seat: PlayerId, plays: GameAction[]): Candidate[] {
+  return plays.map((action, i) => ({
+    label: LABELS[i],
+    text: describeComponent(state, seat, action) ?? describeAction(state, seat, action),
     action,
   }));
 }
@@ -379,6 +463,8 @@ export type DecisionRecord = {
   citations: string[];
   /** Where the agent stalled, when it chose the Stall option. */
   stall?: { menu: MenuEntry[]; chosen: string; rationale: string };
+  /** Which card or ability the agent used, when it chose the component action option. */
+  component?: { menu: MenuEntry[]; chosen: string; rationale: string };
   /** What the checks found in the agent's first choice, and what it did then. */
   review?: ReviewRecord;
   steps: Decision["steps"];
@@ -397,10 +483,11 @@ export function moveNote(record: DecisionRecord): MoveNote | undefined {
   if (record.forced && !record.rationale) return undefined;
   const option = (label: string) =>
     `${label}. ${record.menu.find((m) => m.label === label)?.text ?? ""}`;
-  const where = record.stall?.menu.find((m) => m.label === record.stall?.chosen);
+  const followUp = record.stall ?? record.component;
+  const where = followUp?.menu.find((m) => m.label === followUp.chosen);
   return {
     chosen: option(record.chosen) + (where ? ` Chose: ${where.text}.` : ""),
-    rationale: [record.rationale, record.stall?.rationale].filter(Boolean).join(" "),
+    rationale: [record.rationale, followUp?.rationale].filter(Boolean).join(" "),
     plan: record.planNote || undefined,
     options: record.menu.map((m) => option(m.label)),
     fallback: record.fallback ? (record.error ?? "No choice was made.") : undefined,
@@ -480,7 +567,7 @@ export function agentVersion(
       ...(review ? { checks: CHECKS_VERSION } : {}),
       routing: ROUTING_VERSION,
       bot: SCRIPTED_BOT_VERSION,
-      menu: [MAX_ACTIVATIONS, MAX_CANDIDATES],
+      menu: [MAX_ACTIVATIONS, MAX_CANDIDATES, MAX_DIRECT_COMPONENTS, MAX_PRIMARY_VARIANTS],
     }),
   );
   return hash.digest("hex").slice(0, 12);
@@ -663,16 +750,27 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
       const picked = menu.find((c) => c.label === decision?.label);
       const chosen = picked ?? menu[0];
       action = chosen.action;
-      // Choosing to stall leads to choosing where.
+      // Choosing to stall leads to choosing where; using a card or ability, to choosing which.
       let stall: DecisionRecord["stall"];
-      if (decision && picked?.stalls && picked.stalls.length > 1) {
-        const spots = stallMenu(state, seat, picked.stalls);
+      let component: DecisionRecord["component"];
+      const followUp =
+        decision && picked?.stalls && picked.stalls.length > 1
+          ? { spots: stallMenu(state, seat, picked.stalls), ask: "You chose to stall", then: "Now choose where." }
+          : decision && picked?.components && picked.components.length > 1
+            ? {
+                spots: componentMenu(state, seat, picked.components),
+                ask: "You chose to use a card or ability as your action",
+                then: "Now choose which.",
+              }
+            : undefined;
+      if (decision && followUp) {
+        const { spots } = followUp;
         const where = (
           await untilAnswered(
             () =>
               policy.decide({
                 game: games.get(seat)!,
-                turn: `${describeTurn(state, seat)}\n\nYou chose to stall: ${decision!.rationale}\nNow choose where.`,
+                turn: `${describeTurn(state, seat)}\n\n${followUp.ask}: ${decision!.rationale}\n${followUp.then}`,
                 planNote: decision!.planNote || (planNotes.get(seat) ?? ""),
                 menu: spots.map(({ label, text }) => ({ label, text })),
                 lookup: (args) => lookup(state, args),
@@ -683,11 +781,13 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         ).answer;
         const spot = spots.find((o) => o.label === where?.label) ?? spots[0];
         action = spot.action;
-        stall = {
+        const chose = {
           menu: spots.map(({ label, text }) => ({ label, text })),
           chosen: spot.label,
           rationale: where?.rationale ?? "",
         };
+        if (picked?.stalls) stall = chose;
+        else component = chose;
         if (where) {
           decision.steps.push(...where.steps);
           for (const k of ["inputTokens", "cachedInputTokens", "outputTokens", "requests", "retries"] as const) {
@@ -724,6 +824,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         planNote: planNotes.get(seat) ?? "",
         citations: cited.map((id) => pinnedLabels.get(id) ?? guides?.label(id) ?? id),
         stall,
+        component,
         review,
         steps,
         usage,

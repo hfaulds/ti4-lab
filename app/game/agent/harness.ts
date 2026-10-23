@@ -25,7 +25,6 @@ import {
 import {
   actionKey,
   keepsEverything,
-  landingVariants,
   MAX_REPOSITIONS,
   movementVariants,
   MoveShips,
@@ -48,12 +47,14 @@ import {
 import { lookup, SEARCH_GUIDES_TOOL, SEARCH_LESSONS_TOOL, TALK_TOOLS, TOOLS } from "./tools";
 import {
   CHOICE_PROMPTS,
+  choiceStep,
   componentChoice,
   componentChoices,
   describeChoice,
   describeComponent,
   describeMoment,
   withPromptChoices,
+  withStepChoices,
 } from "./choices";
 import { formatPinnedLessons, guideSearch, lessonLabel } from "./guides";
 import { supportSwaps, TableTalk, TalkLog } from "./talk";
@@ -133,7 +134,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 7;
+export const ROUTING_VERSION = 8;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -142,7 +143,7 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
   if (prompt) {
     if (!seats.includes(prompt.player)) return undefined;
     if (AGENT_PROMPTS.has(prompt.kind)) return prompt.player;
-    // Windows, votes and tie-breaks only when there is more than one thing to do.
+    // Windows, votes, tie-breaks, hits and upkeep only when there is more than one thing to do.
     if (CHOICE_PROMPTS.has(prompt.kind) && buildMenu(state, prompt.player).length > 1) {
       return prompt.player;
     }
@@ -154,16 +155,15 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
   const active = state.activePlayer;
   if (active === undefined || !seats.includes(active)) return undefined;
   if (state.phase === "strategy") return active;
+  // Bombardment and landings only when there is more than one way to go.
+  if (choiceStep(state, active)) return buildMenu(state, active).length > 1 ? active : undefined;
   // The agent decides its own builds once its ships have moved.
   if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "production") {
     return active;
   }
-  // And which ships move once it has activated a system, and where they land.
+  // And which ships move once it has activated a system (landings are a choice step, above).
   if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "movement") {
     return active;
-  }
-  if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "commit") {
-    return buildMenu(state, active).length > 1 ? active : undefined;
   }
   if (state.phase === "action" && !state.tactical && state.actionsThisTurn === 0) {
     return active;
@@ -353,11 +353,22 @@ export function buildMenu(
     }
   };
   const [prompt] = openPrompts(state);
+  const step = prompt ? undefined : choiceStep(state, player);
   offer(
     prompt && CHOICE_PROMPTS.has(prompt.kind)
       ? withPromptChoices(state, prompt, ranked.actions)
-      : withEverySecondary(state, player, ranked.actions),
+      : step
+        ? withStepChoices(state, player, step, ranked.actions)
+        : withEverySecondary(state, player, ranked.actions),
   );
+  // Bombardment and landings: the step's choices are the whole menu.
+  if (step) {
+    return legal.map((action, i) => ({
+      label: LABELS[i],
+      text: describeChoice(state, player, action) ?? describeAction(state, player, action),
+      action,
+    }));
+  }
   // A trade offered to the agent: both answers are its to choose, the bot's first.
   const [pending] = state.transactions;
   if (pending?.to === player) {
@@ -375,10 +386,9 @@ export function buildMenu(
   // What the bot's reservations and threshold hide comes after its own picks.
   const wider = withWiderChoices(() => scriptedCandidates(state, talk));
   offer(wider?.actions ?? []);
-  // Once a system is activated: other ways to move in, and to land.
-  if (!prompt && state.tactical?.player === player) {
-    if (state.tactical.step === "movement") offer(movementVariants(state, player));
-    if (state.tactical.step === "commit") offer(landingVariants(state, player));
+  // Once a system is activated: other ways to move in.
+  if (!prompt && state.tactical?.player === player && state.tactical.step === "movement") {
+    offer(movementVariants(state, player));
   }
   if (state.tactical?.step === "production" && state.tactical.player === player) {
     offer(

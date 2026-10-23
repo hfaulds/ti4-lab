@@ -238,7 +238,7 @@ export const currentCombat = (state: GameState) =>
 
 // --- Assigning hits ---------------------------------------------------------
 
-const SPACE_SOURCES: HitSource[] = [
+export const SPACE_SOURCES: HitSource[] = [
   "spaceCannonOffense",
   "antiFighterBarrage",
   "barrageAllShips",
@@ -303,7 +303,7 @@ export function hitTargets(
 }
 
 /** Whether a source's hits can be cancelled with SUSTAIN DAMAGE at all (Waylay's can). */
-const sustainAllowed = (source: HitSource) =>
+export const sustainAllowed = (source: HitSource) =>
   source !== "antiFighterBarrage" &&
   source !== "destroyShips" &&
   source !== "destroyNonFighterShips";

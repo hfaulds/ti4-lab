@@ -424,35 +424,8 @@ export function movementVariants(state: GameState, seat: PlayerId): MoveShips[] 
 }
 
 /**
- * Other places to land than the planner's: everything on each planet
- * that is not the seat's, and keeping everything aboard. Mecatol Rex is
- * offered only when the custodians token can be paid for.
- */
-export function landingVariants(state: GameState, seat: PlayerId): Landing[] {
-  const tactical = state.tactical;
-  if (!tactical || tactical.player !== seat || tactical.step !== "commit" || openPrompts(state).length > 0) return [];
-  const space = state.systems[tactical.system].space[seat];
-  const units: UnitCounts = {};
-  for (const type of ["infantry", "mech"] as UnitType[]) if (countOf(space, type)) units[type] = countOf(space, type);
-  if (count(units) === 0) return [];
-  const variants: Landing[] = [];
-  for (const planet of state.systems[tactical.system].planets) {
-    if (state.planets[planet].controller === seat) continue;
-    let custodians;
-    if (planet === MECATOL_REX && state.custodians) {
-      custodians = findPayment(state, seat, CUSTODIANS_COST, "influence", NO_RESERVATION);
-      if (!custodians) continue;
-    }
-    variants.push({ type: "COMMIT_GROUND_FORCES", landings: [{ planet, units }], ...(custodians ? { custodians } : {}) });
-  }
-  if (variants.length === 0) return [];
-  variants.push({ type: "COMMIT_GROUND_FORCES", landings: [] });
-  return variants.filter((v) => applyAction(state, seat, v).ok).slice(0, MAX_VARIANTS);
-}
-
-/**
- * What the agent is deciding at a tactical step it chooses for itself:
- * the ships to move, or where ground forces land. Empty at other times.
+ * What the agent is deciding at its movement step. Empty at other times;
+ * landings are described with the combat choices (see combatChoices.ts).
  */
 export function describeStep(state: GameState, seat: PlayerId): string {
   const tactical = state.tactical;
@@ -461,10 +434,6 @@ export function describeStep(state: GameState, seat: PlayerId): string {
   if (tactical.step === "movement") {
     return `## This decision\nYou activated ${where}. Choose which ships move in and what they carry. ` +
       "The first option is the planner's own plan; the others are its variants.";
-  }
-  if (tactical.step === "commit") {
-    return `## This decision\nChoose where the ground forces in space at ${where} land, or keep them aboard. ` +
-      "The first option is the planner's own landing.";
   }
   return "";
 }

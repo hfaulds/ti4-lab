@@ -22,6 +22,29 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: the agent makes its own combat, upkeep and voting choices
+
+- Version: not yet recorded (routing version 6).
+- Failure: routing. An audit found decisions the rules give the player
+  made by the scripted bot for the agent: which units take hits, space
+  cannon, bombardment and landings, where new command tokens go, discards
+  at the hand limit, the secret returned over the limit, Politics' agenda
+  order, and which planets to exhaust when voting.
+- Change: these reach the agent through the menu (combatChoices.ts,
+  upkeepChoices.ts, choices.ts), the bot's choice first, and only when
+  there is more than one meaningfully different option: hits offer
+  sustaining or not, sparing fighters, sustaining the costliest ships;
+  space cannon offers firing (with Graviton Laser System if ready) or
+  holding fire; bombardment and landings are asked only with two or more
+  ways to do them. Votes add planets with the fewest resources, keeping an
+  objective's planets ready, Predictive Intelligence and Hacan commander
+  trade goods. `extraVotes` stays blocked: the engine takes it on trust.
+- Numbers: not measured for play. Model calls: an all-agent first-candidate
+  game on seed 1, 3 rounds, has 241 agent decisions instead of 207 (+34);
+  a full game on seed 5 adds about 122 (54 token placements, 20 hit
+  assignments, 20 landings, 14 discards, 5 space cannon, 4 agenda orders,
+  4 secrets returned, 1 bombardment).
+
 ## 2026-10-23: every component action, and more ways to play each primary
 
 - Version: not yet recorded (routing version 6).

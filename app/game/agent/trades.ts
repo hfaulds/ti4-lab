@@ -114,14 +114,35 @@ export function sideText(state: GameState, side: TransactionSide) {
   return parts.join(", ") || "nothing";
 }
 
-/** An offer from `proposer`'s side: what it gives and what it asks for. */
-export function offerText(state: GameState, to: PlayerId, give: TransactionSide, receive: TransactionSide) {
-  return `Offer ${label(state, to)} a trade: you give ${sideText(state, give)}; you receive ${sideText(state, receive)}`;
+/**
+ * What a trade does to one side's goods: commodities received arrive as
+ * trade goods, and commodities given away were worth nothing to their
+ * holder, so an even swap of commodities is a gain for both sides.
+ */
+function netText(state: GameState, seat: PlayerId, gets: TransactionSide, gives: TransactionSide) {
+  const tradeGoods = (gets.tradeGoods ?? 0) + (gets.commodities ?? 0) - (gives.tradeGoods ?? 0);
+  const before = state.players[seat].commodities;
+  const after = before - (gives.commodities ?? 0);
+  if (tradeGoods === 0 && before === after) return "";
+  const parts = [
+    `${tradeGoods >= 0 ? "+" : ""}${plural(tradeGoods, "trade good")}`,
+    ...(before !== after ? [`your commodities ${before} → ${after} (worth nothing to you until traded)`] : []),
+  ];
+  return `. Net for you: ${parts.join("; ")}`;
 }
 
-/** An offer as its recipient sees it. */
-export function receivedOfferText(state: GameState, offer: Transaction) {
-  return `${label(state, offer.from)}'s trade: you receive ${sideText(state, offer.give)}; you give ${sideText(state, offer.receive)}`;
+/** An offer from `proposer`'s side: what it gives and what it asks for. */
+export function offerText(state: GameState, to: PlayerId, give: TransactionSide, receive: TransactionSide, from?: PlayerId) {
+  const net = from === undefined ? "" : netText(state, from, receive, give);
+  return `Offer ${label(state, to)} a trade: you give ${sideText(state, give)}; you receive ${sideText(state, receive)}${net}`;
+}
+
+/** An offer as its recipient sees it, with its net effect when accepting it. */
+export function receivedOfferText(state: GameState, offer: Transaction, accepting = true) {
+  return (
+    `${label(state, offer.from)}'s trade: you receive ${sideText(state, offer.give)}; you give ${sideText(state, offer.receive)}` +
+    (accepting ? netText(state, offer.to, offer.give, offer.receive) : ". You keep what you have")
+  );
 }
 
 /**

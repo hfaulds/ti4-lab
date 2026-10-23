@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { testGame } from "../engine/testing";
-import { describeGame } from "./describe";
+import { describeGame, describeTurn } from "./describe";
 import { draftedSetupFor } from "./setups";
 
 describe("game block", () => {
@@ -24,5 +24,19 @@ describe("game block", () => {
     const text = describeGame(state, me, [...state.seating]);
     expect(text).not.toContain("Scripted bots");
     expect(text).toContain("- Agents:");
+  });
+});
+
+describe("unit upgrade objectives", () => {
+  test("say which upgrades are researchable now and what the nearest others need", () => {
+    const state = structuredClone(testGame({ seed: 2, ...draftedSetupFor(2) }));
+    const develop = state.publicObjectives.find((o) => o.id === "develop") ?? { id: "develop", revealed: true, scoredBy: [] };
+    develop.revealed = true;
+    if (!state.publicObjectives.includes(develop as never)) state.publicObjectives.push(develop as never);
+    const seat = state.seating[0];
+    const line = describeTurn(state, seat).split("\n").find((l) => l.startsWith("- Develop Weaponry"))!;
+    expect(line).toMatch(/You own \d+ unit upgrades?/);
+    expect(line).toMatch(/(researchable now: |none researchable now)/);
+    expect(line).toMatch(/needs (another \w+ technology|\d+ more \w+ technologies)/);
   });
 });

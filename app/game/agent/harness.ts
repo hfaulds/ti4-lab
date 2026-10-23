@@ -536,7 +536,7 @@ export function ownTrades(state: GameState, seat: PlayerId, talk?: TableTalk) {
     if (problem) return { error: problem };
     const result = applyAction(state, seat, action);
     if (!result.ok) return { error: result.error };
-    return { action, text: offerText(state, action.to, action.give, action.receive) };
+    return { action, text: offerText(state, action.to, action.give, action.receive, seat) };
   };
   return { partners, check };
 }

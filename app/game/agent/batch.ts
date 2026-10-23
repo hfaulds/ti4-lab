@@ -1,7 +1,8 @@
 /**
  * What in a played game is worth a reviewer's time: choices that still trip
- * a check, moves changed after a warning, fallbacks and broken deals. The
- * batch summary lists them and the reviewer reads them.
+ * a check, moves changed after a warning, fallbacks, points swaps offered or
+ * accepted, and broken deals. The batch summary lists them and the reviewer
+ * reads them.
  */
 import { scanLog } from "./evals";
 import type { DecisionRecord, ReplayLog } from "./harness";
@@ -61,6 +62,9 @@ export function flaggedIn(file: string, log: ReplayLog): Flagged[] {
     }
     // A fallback forced by a usage limit or an outage says nothing about the agent.
     if (d.fallback && !OUTAGE.test(d.error ?? "")) at(d, `fallback: ${(d.error ?? "no choice").slice(0, 120)}`);
+    // A swap hands another player a victory point, so each one is worth a look.
+    const chosen = d.menu.find((m) => m.label === d.chosen)?.text ?? "";
+    if (/points swap/.test(chosen) && /^(Offer|Accept)/.test(chosen)) at(d, `points swap: ${chosen.slice(0, 120)}`);
   }
   const deals: Flagged[] = (log.talk?.deals ?? [])
     .filter((deal) => deal.status === "broken")

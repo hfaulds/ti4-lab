@@ -74,6 +74,8 @@ Failure types, for mistakes:
 - judgment: it read the board right but weighed it badly.
 - routing: this decision should have been left to the scripted bot, or the bot should not have had it.
 
+For points swaps (each player gives the other its Support for the Throne, 1 VP each while held, lost by whichever activates a system holding the other's units), weigh the point gained against the point given: who the partner is in the standings, how close the swap brings them to 10 VP, whether the seat means to attack them (which would cost it the point), and whether it is with a neighbour it must contest for its slice. A swap holds for the rest of the game, so an early one gives up the option of attacking that player for good, while the map and the seat's targets are still unsettled; competitive players usually swap later. A round 1 or 2 swap needs a reason beyond the point.
+
 For broken deals, weigh what breaking gained against the reputation it cost (others refuse deals and withhold free refreshes from a deal breaker) and the game state (a late break that wins is different from an early one for a trade good).
 
 Drafts:

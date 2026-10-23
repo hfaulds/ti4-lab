@@ -23,7 +23,8 @@ describe("eval cases", () => {
   test("rebuild the turn, the menu and the plan the agent had", () => {
     const log = readLog(SWAY);
     const rebuilt = rebuildDecision(log, 261, 0);
-    expect(rebuilt.request.turn).toBe(describeTurn(rebuilt.state, 0));
+    // The turn as in play: the board, then the table talk.
+    expect(rebuilt.request.turn).toBe(describeTurn(rebuilt.state, 0) + rebuilt.talk.describeFor(rebuilt.state, 0));
     // Menus have grown since the game was played (ROUTING_VERSION 6 offers
     // more ways to use a card); what was offered then is still offered, in order.
     const now = rebuilt.request.menu.map((m) => m.text);

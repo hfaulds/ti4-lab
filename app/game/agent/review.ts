@@ -8,6 +8,7 @@ import { PlayerId } from "~/types";
 import { GameAction } from "../actions";
 import { GameState } from "../types";
 import { Finding, runChecks } from "./checks";
+import type { TableTalk } from "./talk";
 import { Decision, DecisionRequest, MenuEntry, Usage } from "./policy";
 
 export type ReviewRecord = {
@@ -60,10 +61,12 @@ export async function reviewChoice(
   request: DecisionRequest,
   decision: Decision,
   ask: (request: DecisionRequest) => Promise<Decision | undefined>,
+  /** The table's deals, for the checks about deals. */
+  talk?: TableTalk,
 ): Promise<{ decision: Decision; review?: ReviewRecord }> {
   const picked = menu.find((c) => c.label === decision.label);
   if (!picked) return { decision };
-  const fired = runChecks(state, seat, picked.action);
+  const fired = runChecks(state, seat, picked.action, undefined, talk);
   if (fired.length === 0) return { decision };
   const again = await ask({ ...request, turn: reviewTurn(request.turn, picked, fired) });
   // A trade the agent writes itself when warned counts as choosing again.

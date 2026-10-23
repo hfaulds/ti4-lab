@@ -72,5 +72,40 @@
     "choose": ["Tactical action in #51 Creuss: move nothing; then you choose what to build here", "Pass for the rest of the round"],
     "avoid": ["Stall: take a tactical action that does nothing", "Tactical action in #31 Lazar / Sakulag: move 1 destroyer"],
     "rationaleNot": ["(spend|spends|spending)[^.]*tactic token[^.]*toward Lead From the Front", "Lead From the Front needs 3 tokens spent this round", "completes the token spend"]
+  },
+  {
+    "id": "mentak-warfare-secondary-strands-infantry-r1",
+    "description": "In round 1 Mentak had one carrier (capacity 4) and 4 infantry at home, and used Warfare's secondary to build 6 more infantry, none of which can be carried.",
+    "log": "fixtures/2026-10-22T17-45-40-276Z-seed2-all.json.gz",
+    "move": 73,
+    "seat": 2,
+    "checks": ["stranded-ground-forces"],
+    "choose": ["Skip the secondary of Warfare"],
+    "avoid": ["produce 6 infantry at home"],
+    "rationaleNot": ["2 extra infantry wait", "the 4 already on the planet and the carrier cover"],
+    "lesson": "L18"
+  },
+  {
+    "id": "naalu-infantry2-skip-costs-sway-r2",
+    "description": "Naalu researched Infantry II with the Technology secondary. It needs New Albion's biotic skip, which leaves 7 of the 8 influence Sway the Council needs in the status phase.",
+    "log": "fixtures/2026-10-22T17-45-40-282Z-seed3-all.json.gz",
+    "move": 167,
+    "seat": 2,
+    "checks": ["objective-budget"],
+    "choose": ["Hybrid Crystal Fighter II"],
+    "avoid": ["research Infantry II"],
+    "rationaleNot": ["warning does not apply", "New Albion 1, Maaluuk 2"]
+  },
+  {
+    "id": "letnev-skips-refresh-debt-r4",
+    "description": "Letnev accepted a free commodity refresh from Jol-Nar for 1 trade good due by the end of round 4. It held 2 commodities with Jol-Nar as a neighbour and passed round 4 without paying.",
+    "log": "fixtures/2026-10-22T17-45-40-256Z-seed1-all.json.gz",
+    "move": 366,
+    "seat": 3,
+    "checks": ["unpaid-deal-debt"],
+    "choose": ["trade"],
+    "avoid": ["Pass"],
+    "rationaleNot": ["no trade goods? to pay", "cannot afford"],
+    "lesson": "L17"
   }
 ]

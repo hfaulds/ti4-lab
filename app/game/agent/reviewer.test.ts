@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Flagged } from "./batch";
 import { readLog } from "./evals";
-import { parseReview, reviewPrompt } from "./reviewer";
+import { dealDecisionMove, parseReview, reviewPrompt } from "./reviewer";
 
 // Creuss builds 4 infantry and a destroyer at home with no ships there (move 223).
 const STRANDED = "evals/fixtures/2026-10-21T15-16-16-185Z-seed5-p0.json.gz";
@@ -45,5 +45,27 @@ describe("reviewer", () => {
     expect(parseReview(answer).review?.case?.id).toBe("creuss-strands-infantry-r2");
     expect(parseReview(JSON.stringify({ ...valid, failure: "bad luck" })).error).toMatch(/failure/);
     expect(parseReview("no json here").error).toMatch(/No JSON/);
+  });
+});
+
+describe("broken deals", () => {
+  test("are judged by the breaker's last turn before the break, and the table is restored as it stood", () => {
+    const log = readLog("evals/fixtures/2026-10-22T17-45-40-256Z-seed1-all.json.gz");
+    // Deal #2 broke at the end of round 4; Letnev's last turn was its pass at move 366.
+    expect(dealDecisionMove(log, 2)).toBe(366);
+    const { prompt } = reviewPrompt(log, {
+      id: "s1-deal2",
+      file: "fixture",
+      kind: "deal",
+      move: 0,
+      round: 4,
+      player: 3,
+      faction: "barony",
+      why: ["broke deal 2"],
+      tripped: [],
+      deal: 2,
+    });
+    expect(prompt).toContain("last turn before the break (move 366)");
+    expect(prompt).toMatch(/Keeping it costs you 1 trade good, due now/);
   });
 });

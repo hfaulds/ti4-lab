@@ -95,7 +95,7 @@ function decisionText(log: ReplayLog, move: number, seat: number) {
   const rebuilt = rebuildDecision(log, move, seat as PlayerId);
   const logged = rebuilt.logged;
   const menu = rebuilt.menu.map((c) => {
-    const fired = runChecks(rebuilt.state, seat as PlayerId, c.action).map((f) => f.check);
+    const fired = runChecks(rebuilt.state, seat as PlayerId, c.action, undefined, rebuilt.talk).map((f) => f.check);
     const mark = logged?.chosen === c.label ? "*" : " ";
     return `${mark} ${c.label}. ${c.text}${fired.length ? `   [trips ${fired.join(", ")}]` : ""}`;
   });
@@ -133,12 +133,34 @@ function loggedText(d: DecisionRecord) {
   return lines;
 }
 
-/** A broken deal: its terms, the talk between the two sides, and the breaker's view when it broke. */
+/** Where the table declared a deal broken: often the end of a round, not a decision. */
+const breakMoveOf = (log: ReplayLog, id: number) => {
+  const deal = log.talk!.deals.find((d) => d.id === id)!;
+  return log.talk!.events.find((e) => e.text.startsWith(`Deal #${id} broken`))?.move ?? deal.move;
+};
+
+/**
+ * The decision to judge a broken deal by: the breaker's last turn of its own
+ * in the action phase before the break, its last chance to keep the deal (a
+ * debt is paid in a trade on that turn; a truce is broken by the activation,
+ * which is that turn). Undefined when it had no such turn.
+ */
+export function dealDecisionMove(log: ReplayLog, id: number): number | undefined {
+  const deal = log.talk!.deals.find((d) => d.id === id)!;
+  const breakMove = breakMoveOf(log, id);
+  const turns = log.decisions.filter(
+    (d) => d.player === deal.by && !d.forced && d.phase === "action" && d.round >= deal.round && d.move <= breakMove,
+  );
+  // Its own turns offer Pass; windows and other prompts do not.
+  const own = turns.filter((d) => d.menu.some((m) => m.text.startsWith("Pass for the rest of the round")));
+  return (own.at(-1) ?? turns.at(-1))?.move;
+}
+
+/** A broken deal: its terms, the talk between the two sides, and the breaker's last turn to keep it. */
 function dealText(log: ReplayLog, flagged: Flagged) {
   const deal = log.talk!.deals.find((d) => d.id === flagged.deal)!;
   const parties = [deal.from, deal.to];
-  const broke = log.talk!.events.find((e) => e.text.startsWith(`Deal #${deal.id} broken`));
-  const breakMove = broke?.move ?? deal.move;
+  const breakMove = breakMoveOf(log, deal.id);
   const talk = [
     ...log.talk!.messages
       .filter((m) => m.round >= deal.round - 1 && (parties.includes(m.from) || (m.to !== undefined && parties.includes(m.to))))
@@ -159,10 +181,11 @@ function dealText(log: ReplayLog, flagged: Flagged) {
     "",
     ...(talk.length ? talk.map((t) => `- move ${t.move}: ${t.text}`) : ["- none"]),
   ];
-  const decision = log.decisions.find((d) => d.move === breakMove && d.player === deal.by && !d.forced);
-  if (decision) {
-    const { text, state } = decisionText(log, breakMove, deal.by!);
-    return { text: `${lines.join("\n")}\n\n${text}`, state };
+  const last = dealDecisionMove(log, deal.id);
+  if (last !== undefined) {
+    const { text, state } = decisionText(log, last, deal.by!);
+    const when = last === breakMove ? "This is the move that broke it." : `This was P${deal.by}'s last turn before the break (move ${last}): its last chance to keep the deal.`;
+    return { text: `${lines.join("\n")}\n\n${when}\n\n${text}`, state };
   }
   const { state } = replayTo(log, breakMove);
   const view = deal.by !== undefined ? describeTurn(state, deal.by) : "";

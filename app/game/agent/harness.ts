@@ -932,6 +932,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
                 persist,
               )
             ).answer,
+            talk,
           );
           decision = reviewed.decision;
           review = reviewed.review;

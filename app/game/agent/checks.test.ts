@@ -232,3 +232,27 @@ describe("gravity rift cargo", () => {
     expect(fired(state, 3, played.action, "gravity-rift-cargo")).toEqual([]);
   });
 });
+
+describe("unpaid deal debt", () => {
+  // Round 4, Letnev passes owing Jol-Nar the trade good of an X-1 refresh,
+  // with 2 commodities and Jol-Nar a neighbour.
+  const FILE = "2026-10-22T17-45-40-256Z-seed1-all.json.gz";
+
+  test("fires when passing leaves a payable debt due this round unpaid", () => {
+    const { state, played, talk } = fixture(FILE, 366, 3);
+    expect(played.action.type).toBe("PASS");
+    const [warning] = runChecks(state, 3, played.action, ["unpaid-deal-debt"], talk).map((f) => f.warning);
+    expect(warning).toMatch(/^You owe P2 .* 1 trade good under deal #2, due by the end of this round, and can pay it now/);
+  });
+
+  test("stays quiet for other moves, without the table, or once nothing is owed", () => {
+    const { state, played, menu, talk } = fixture(FILE, 366, 3);
+    for (const option of menu.filter((c) => c.action.type !== "PASS")) {
+      expect(runChecks(state, 3, option.action, ["unpaid-deal-debt"], talk)).toEqual([]);
+    }
+    expect(runChecks(state, 3, played.action, ["unpaid-deal-debt"])).toEqual([]);
+    const paid = talk.deals.find((d) => d.id === 2)!;
+    paid.paid = 1;
+    expect(runChecks(state, 3, played.action, ["unpaid-deal-debt"], talk)).toEqual([]);
+  });
+});

@@ -22,6 +22,27 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: unpaid deal debts are checked, and deal cases see the table
+
+- Version: checks version 4.
+- Failure: judgment. The Opus review of `games/batch-haiku-r4-v2` found
+  all 3 broken deals were 1-trade-good X-1 debts left unpaid by agents
+  holding commodities next to their creditor; three reviews proposed the
+  same check.
+- Change: `unpaid-deal-debt` warns when a seat passes while owing a deal
+  payment due by the end of the round that it could pay a neighbour now.
+  Checks can now see the table's deals. Rebuilt decisions (evals, scans,
+  the reviewer) restore the logged deals and messages as they stood,
+  including those struck with the talk tools, and show the Table talk
+  section as in play. The reviewer judges a broken deal by the breaker's
+  last turn before the break, not the move where the table declared it.
+  New cases `letnev-skips-refresh-debt-r4` (with lesson draft L17),
+  `mentak-warfare-secondary-strands-infantry-r1` (L18) and
+  `naalu-infantry2-skip-costs-sway-r2`.
+- Numbers: the check fires on exactly one decision in the seed-1 game, the
+  pass that broke deal #2. The first-candidate policy passes 6 of the 11
+  cases.
+
 ## 2026-10-23: the agent makes its own combat, upkeep and voting choices
 
 - Version: not yet recorded (routing version 6).

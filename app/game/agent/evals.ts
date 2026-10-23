@@ -116,6 +116,8 @@ export function replayTo(log: ReplayLog, move: number) {
     talk.settle(state);
   }
   talk.move = move;
+  // The deals and messages as they stood, including those struck with the talk tools.
+  if (log.talk) talk.restoreFrom(log.talk, move);
   return { state, talk };
 }
 
@@ -152,7 +154,7 @@ export function rebuildDecision(log: ReplayLog, move: number, seat: PlayerId, le
     request: {
       game: [describeGame(gameState, seat, log.agentSeats), formatPinnedLessons(pinned)].filter(Boolean).join("\n\n"),
       pinnedLessons: pinned.map((l) => l.id),
-      turn: describeTurn(state, seat),
+      turn: describeTurn(state, seat) + talk.describeFor(state, seat),
       planNote: plan ?? before?.planNote ?? "",
       menu: menu.map(({ label, text }) => ({ label, text })),
       lookup: (args) => lookup(state, args),
@@ -164,7 +166,7 @@ export type Grade = { pass: boolean; fired: Finding[]; reasons: string[] };
 
 /** Whether a choice passes a case: no check fired, the option allowed, the rationale sound. */
 export function grade(evalCase: EvalCase, rebuilt: RebuiltDecision, chosen: Candidate, rationale = ""): Grade {
-  const fired = runChecks(rebuilt.state, rebuilt.seat, chosen.action, evalCase.checks);
+  const fired = runChecks(rebuilt.state, rebuilt.seat, chosen.action, evalCase.checks, rebuilt.talk);
   const reasons = fired.map((f) => `${f.check}: ${f.warning}`);
   if (evalCase.choose?.length && !evalCase.choose.some((t) => chosen.text.includes(t))) {
     reasons.push(`chose none of: ${evalCase.choose.join("; ")}`);
@@ -235,6 +237,7 @@ export async function runCase(
           rebuilt.request,
           decision,
           (again) => ask(again, rebuilt.menu),
+          rebuilt.talk,
         );
         decision = reviewed.decision;
         review = reviewed.review;
@@ -291,6 +294,14 @@ export type ScanHit = {
  * Every logged choice that trips a check, found by playing the log once:
  * where to look for new eval cases.
  */
+/** The table as it stood before `move` in a logged game (see TableTalk.restoreFrom). */
+function restoredTalk(log: ReplayLog, move: number) {
+  const talk = new TableTalk(log.agentSeats);
+  talk.move = move;
+  talk.restoreFrom(log.talk!, move);
+  return talk;
+}
+
 export function scanLog(log: ReplayLog, ids?: CheckId[]): ScanHit[] {
   if (!log.initialState) throw new Error("The log has no initial state, so it cannot be replayed.");
   const decisions = new Map(log.decisions.filter((d) => !d.forced).map((d) => [d.move, d]));
@@ -301,16 +312,18 @@ export function scanLog(log: ReplayLog, ids?: CheckId[]): ScanHit[] {
     talk.move = move;
     const decision = decisions.get(move);
     if (decision) {
-      const menu = buildMenu(state, decision.player, talk);
+      // The table as logged, with the deals struck through the talk tools.
+      const table = log.talk ? restoredTalk(log, move) : talk;
+      const menu = buildMenu(state, decision.player, table);
       const chosen = loggedChoice(log, { logged: decision, menu });
-      const fired = chosen ? runChecks(state, decision.player, chosen.action, ids) : [];
+      const fired = chosen ? runChecks(state, decision.player, chosen.action, ids, table) : [];
       if (chosen && fired.length > 0) {
         hits.push({
           decision,
           chosen,
           fired,
           menu: Object.fromEntries(
-            menu.map((c) => [c.label, runChecks(state, decision.player, c.action, ids).map((f) => f.check)]),
+            menu.map((c) => [c.label, runChecks(state, decision.player, c.action, ids, table).map((f) => f.check)]),
           ),
         });
       }

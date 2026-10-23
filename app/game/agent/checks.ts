@@ -17,6 +17,7 @@ import { CargoPickup, GameAction, ProductionOrder } from "../actions";
 import { GameState, SystemKey, UnitType } from "../types";
 import {
   findRoute,
+  neighborsOf,
   hasAnomaly,
   MECATOL_REX,
   moveRulesFor,
@@ -33,6 +34,7 @@ import { isStall, playerLabel, systemLabel, systemRef } from "./describe";
 import { liftAfter } from "./lift";
 import { shipsReaching } from "./reach";
 import { bestPlan } from "./scriptedBot";
+import type { TableTalk } from "./talk";
 
 export type CheckId =
   | "stranded-ground-forces"
@@ -40,20 +42,24 @@ export type CheckId =
   | "empty-planet-threat"
   | "imperial-to-mecatol-holder"
   | "early-stall"
-  | "gravity-rift-cargo";
+  | "gravity-rift-cargo"
+  | "unpaid-deal-debt";
 
 export type Check = {
   id: CheckId;
   /** What the check looks for, for reports. */
   description: string;
-  /** The warning when the move trips the check, or undefined. */
-  run: (state: GameState, seat: PlayerId, action: GameAction) => string | undefined;
+  /**
+   * The warning when the move trips the check, or undefined. `talk` is the
+   * table's messages and deals, for checks about deals; without it they stay quiet.
+   */
+  run: (state: GameState, seat: PlayerId, action: GameAction, talk?: TableTalk) => string | undefined;
 };
 
 export type Finding = { check: CheckId; warning: string };
 
 /** Bumped when a check changes, since checks change how the agent plays. */
-export const CHECKS_VERSION = 3;
+export const CHECKS_VERSION = 4;
 
 /** Ground forces left without a ride before a build counts as stranding them. */
 const STRANDED_MIN = 2;
@@ -345,6 +351,29 @@ function gravityRiftCargo(state: GameState, seat: PlayerId, action: GameAction) 
   return warnings.length ? `Your move carries ${warnings.join("; and ")}.` : undefined;
 }
 
+/**
+ * Passing for the round while owing a deal payment that must be made by its
+ * end, to a neighbour the seat could pay in a trade now: the deal breaks at
+ * the end of the round, for what is often a single trade good.
+ */
+function unpaidDealDebt(state: GameState, seat: PlayerId, action: GameAction, talk?: TableTalk) {
+  if (!talk || action.type !== "PASS") return undefined;
+  const player = state.players[seat];
+  if (player.commodities + player.tradeGoods === 0) return undefined;
+  const neighbours = neighborsOf(state, seat);
+  const debts = talk
+    .debtsDue(state, seat)
+    .filter((d) => neighbours.includes(d.creditor) && !state.tradedWith.includes(d.creditor));
+  if (debts.length === 0) return undefined;
+  const owed = debts.map((d) => `${playerLabel(state, d.creditor)} ${plural(d.amount, "trade good")} under deal #${d.deal.id}`);
+  return (
+    `You owe ${owed.join(" and ")}, due by the end of this round, and can pay it now: you hold ` +
+    `${player.commodities} ${player.commodities === 1 ? "commodity" : "commodities"} and ${plural(player.tradeGoods, "trade good")}, and they are your neighbour. ` +
+    "Passing now leaves the debt unpaid, so the deal breaks at the end of the round. To pay, trade first: " +
+    "for example your commodities for one fewer back, from your menu or as a trade you write."
+  );
+}
+
 export const CHECKS: Check[] = [
   {
     id: "stranded-ground-forces",
@@ -376,6 +405,11 @@ export const CHECKS: Check[] = [
     description: "Ground forces carried through a gravity rift when a route around it exists.",
     run: gravityRiftCargo,
   },
+  {
+    id: "unpaid-deal-debt",
+    description: "Passing for the round while owing a deal payment due by its end that the seat could pay a neighbour now.",
+    run: unpaidDealDebt,
+  },
 ];
 
 export const checksById = Object.fromEntries(CHECKS.map((c) => [c.id, c])) as Record<CheckId, Check>;
@@ -386,9 +420,10 @@ export function runChecks(
   seat: PlayerId,
   action: GameAction,
   ids: CheckId[] = CHECKS.map((c) => c.id),
+  talk?: TableTalk,
 ): Finding[] {
   return ids.flatMap((id) => {
-    const warning = checksById[id].run(state, seat, action);
+    const warning = checksById[id].run(state, seat, action, talk);
     return warning ? [{ check: id, warning }] : [];
   });
 }

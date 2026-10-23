@@ -32,7 +32,7 @@ import { gzipSync } from "node:zlib";
 import { Flagged, flaggedIn } from "~/game/agent/batch";
 import { EvalCase, grade, loadCases, loggedChoice, readLog, rebuildDecision, trimLog } from "~/game/agent/evals";
 import type { ReplayLog } from "~/game/agent/harness";
-import { Review, review, ReviewRun } from "~/game/agent/reviewer";
+import { dealDecisionMove, Review, review, ReviewRun } from "~/game/agent/reviewer";
 import { addDraft, readLessons, writeLessons } from "~/knowledge/lessons";
 
 function option(name: string, fallback: string) {
@@ -203,15 +203,27 @@ if (command === "run") {
 
   if (wantCase) {
     const seat = f.player;
-    // A deal's case is the decision that broke it.
+    // A deal's case is the breaker's last turn to keep it (see dealDecisionMove).
     const move =
       f.kind === "deal"
-        ? (log.talk?.events.find((e) => e.text.startsWith(`Deal #${f.deal} broken`))?.move ?? fail("No break found for the deal."))
+        ? (dealDecisionMove(log, f.deal!) ?? fail("The breaker had no turn of its own before the break."))
         : f.move;
     const fixture = `${basename(f.file, ".json")}.json.gz`;
     const raw = JSON.parse(readFileSync(CASES, "utf8")) as EvalCase[];
     const caseId = option("case-id", v.case!.id);
     if (raw.some((c) => c.id === caseId)) fail(`Case ${caseId} already exists; pass --case-id.`);
+    // Patterns are matched case-insensitively already; inline flags such as
+    // (?i) are not JavaScript, and a pattern that still does not compile is dropped.
+    const rationaleNot = (v.case!.rationaleNot ?? []).flatMap((pattern) => {
+      const cleaned = pattern.replace(/^\(\?[a-z]+\)/, "");
+      try {
+        new RegExp(cleaned, "i");
+        return [cleaned];
+      } catch {
+        console.log(`Dropped the rationale pattern ${pattern}: it is not a valid regular expression.`);
+        return [];
+      }
+    });
     const evalCase: EvalCase = {
       id: caseId,
       description: v.case!.description,
@@ -221,7 +233,7 @@ if (command === "run") {
       checks: v.case!.checks,
       ...(v.case!.choose?.length ? { choose: v.case!.choose } : {}),
       ...(v.case!.avoid?.length ? { avoid: v.case!.avoid } : {}),
-      ...(v.case!.rationaleNot?.length ? { rationaleNot: v.case!.rationaleNot } : {}),
+      ...(rationaleNot.length ? { rationaleNot } : {}),
       ...(lessonId ? { lesson: lessonId } : {}),
     };
     // The logged choice should fail the case, or the case tests nothing.

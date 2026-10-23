@@ -201,6 +201,40 @@ export class TableTalk {
     return { messages: this.messages, deals: this.deals, events: this.events };
   }
 
+  /**
+   * The table as it stood before `move` in a logged game: the messages, and
+   * each deal proposed before then with the status, payments, refresh and
+   * note it had then, read from the logged events. A replay of the moves
+   * alone cannot know this: it misses deals struck with the talk tools.
+   */
+  restoreFrom(logged: TalkLog, move: number) {
+    const before = logged.events.filter((e) => e.move < move).map((e) => e.text);
+    const last = (pattern: RegExp) => before.filter((t) => pattern.test(t)).at(-1);
+    const deals = logged.deals
+      .filter((d) => d.move < move)
+      .map((d): Deal => {
+        const status = (last(new RegExp(`^Deal #${d.id} (accepted|kept|broken|dropped)\\b`))?.match(
+          new RegExp(`^Deal #${d.id} (\\w+)`),
+        )?.[1] ?? "proposed") as DealStatus;
+        const paid = Number(last(new RegExp(`towards deal #${d.id} \\(`))?.match(/\((\d+) of/)?.[1] ?? 0);
+        const refreshed = before.some((t) => t.endsWith(`under deal #${d.id}.`));
+        const noteGiven = before.some((t) => t.endsWith(`named in deal #${d.id}.`));
+        const closed = status === "kept" || status === "broken" || status === "dropped";
+        return {
+          ...d,
+          status,
+          paid,
+          refreshed: refreshed || undefined,
+          refreshValue: refreshed ? d.refreshValue : undefined,
+          noteGiven: noteGiven || undefined,
+          by: closed && status === d.status ? d.by : undefined,
+          reason: closed && status === d.status ? d.reason : undefined,
+        };
+      });
+    this.deals.splice(0, this.deals.length, ...deals);
+    this.messages.splice(0, this.messages.length, ...logged.messages.filter((m) => m.move < move));
+  }
+
   // --- Messages and deals -------------------------------------------------------
 
   post(state: GameState, from: PlayerId, text: string, to?: PlayerId) {
@@ -502,6 +536,19 @@ export class TableTalk {
       (deal.terms.note === undefined || !!deal.noteGiven) &&
       (deal.terms.payment?.dueRound ?? 0) <= state.round
     );
+  }
+
+  /**
+   * Payments `debtor` owes that are due now and must be made by the end of
+   * this round, or the deal breaks.
+   */
+  debtsDue(state: GameState, debtor: PlayerId) {
+    return this.deals.flatMap((deal) => {
+      const payment = deal.terms.payment;
+      if (!payment || payment.from !== debtor || deal.until > state.round || !this.due(state, deal)) return [];
+      const left = payment.amount - deal.paid;
+      return left > 0 ? [{ deal, creditor: payment.to, amount: left }] : [];
+    });
   }
 
   /** Trade goods `debtor` owes `creditor` now. */

@@ -25,7 +25,7 @@ import {
   technologiesById,
   UNIT_NAMES,
 } from "../data";
-import { GameAction, ObjectivePayment, ShipMove, StrategicPayload } from "../actions";
+import { CargoPickup, GameAction, ObjectivePayment, ShipMove, StrategicPayload } from "../actions";
 import {
   EffectTargets,
   GameState,
@@ -38,6 +38,7 @@ import {
 import {
   adjacentSystems,
   anomaliesOf,
+  otherShipOwners,
   capacityIn,
   dockFighterAllowance,
   findRoute,
@@ -61,7 +62,7 @@ import { neighborlyMove, shipsReaching, sliceOf } from "./reach";
 import { liftAfter } from "./lift";
 import { victoryPoints } from "../engine/control";
 import { strategyKind } from "../engine/strategic";
-import { bestPlan, scriptedMove } from "./scriptedBot";
+import { bestPlan, scriptedMove, shipsOf, winChance } from "./scriptedBot";
 import { applyAction } from "../engine/index";
 import { productionCapacity } from "../engine/economy";
 
@@ -787,6 +788,115 @@ function productionPreview(state: GameState, seat: PlayerId, key: SystemKey) {
   return undefined;
 }
 
+/** Ground forces in a set of units. */
+const groundIn = (units: UnitCounts) => (units.infantry ?? 0) + (units.mech ?? 0);
+
+/**
+ * A move into the active system (or into `target`, for a move chosen with
+ * its activation) in words: which ships go from where, what they carry,
+ * what is left behind, and the odds of any fight it starts.
+ */
+export function describeMove(
+  state: GameState,
+  seat: PlayerId,
+  moves: ShipMove[],
+  cargo: CargoPickup[],
+  target = state.tactical?.system,
+): string {
+  if (target === undefined) return "Move ships";
+  const moving = moves.filter((m) => Object.values(m.ships).some((n) => n));
+  if (moving.length === 0) return `Move nothing into ${systemLabel(state, target)}`;
+  const ships = (units: UnitCounts) =>
+    Object.entries(units).filter(([, n]) => n).map(([t, n]) => `${n} ${t}`).join(", ");
+  const from = moving
+    .map((m) => `${ships(m.ships)} from ${systemRef(state, m.from)}${m.gravityDrive ? " (Gravity Drive)" : ""}`)
+    .join("; ");
+  const ground = cargo.reduce((sum, c) => sum + groundIn(c.units), 0);
+  const fighters = cargo.reduce((sum, c) => sum + (c.units.fighter ?? 0), 0);
+  const sources = [...new Set(cargo.filter((c) => groundIn(c.units) > 0).map((c) => c.planet ?? "space"))];
+  // Ground forces only matter where there are planets to take.
+  const planets = state.systems[target].planets.some((p) => state.planets[p].controller !== seat);
+  const carried = [
+    ground ? `${ground} ground forces (from ${sources.join(", ")})` : "",
+    fighters ? `${fighters} fighter${fighters === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  const parts = [
+    carried.length ? `carrying ${carried.join(" and ")}` : planets ? "carrying no ground forces" : "",
+  ];
+  // What each origin keeps: its ships, or nothing at all.
+  for (const origin of [...new Set(moving.map((m) => m.from))]) {
+    const left = { ...shipsOf(state, origin, seat) } as UnitCounts;
+    for (const m of moving.filter((m) => m.from === origin)) {
+      for (const [t, n] of Object.entries(m.ships)) left[t as UnitType] = (left[t as UnitType] ?? 0) - (n ?? 0);
+    }
+    delete left.fighter;
+    const kept = ships(left);
+    parts.push(kept ? `keeps ${kept} at ${systemRef(state, origin)}` : `leaves no ships at ${systemRef(state, origin)}`);
+  }
+  const emptied = cargo
+    .filter((c) => c.planet !== undefined && groundIn(c.units) > 0)
+    .filter((c) => totalUnits(state.planets[c.planet!].units[seat], isGroundForce) <= groundIn(c.units))
+    .map((c) => c.planet!);
+  if (emptied.length) parts.push(`leaves ${emptied.join(" and ")} with no ground forces`);
+  parts.push(...new Set(riftWarnings(state, seat, target, moving)));
+  const enemies = otherShipOwners(state.systems[target], seat);
+  if (enemies.length === 1) {
+    const [enemy] = enemies;
+    const ours: UnitCounts = { ...shipsOf(state, target, seat) };
+    for (const m of moving) for (const [t, n] of Object.entries(m.ships)) ours[t as UnitType] = (ours[t as UnitType] ?? 0) + (n ?? 0);
+    if (fighters) ours.fighter = (ours.fighter ?? 0) + fighters;
+    const chance = winChance(state, seat, ours, enemy, shipsOf(state, target, enemy), true, target);
+    parts.push(`fight P${enemy} (${unitsLabel(state.systems[target].space[enemy])}), about ${Math.round(chance * 100)}% to win`);
+  } else if (enemies.length > 1) {
+    parts.push(`fight ${enemies.map((e) => `P${e}`).join(" and ")}`);
+  }
+  const notes = parts.filter(Boolean);
+  return `Move ${from} into ${systemLabel(state, target)}${notes.length ? `: ${notes.join("; ")}` : ""}`;
+}
+
+/** Where ground forces land in the active system, in words. */
+function describeLanding(
+  state: GameState,
+  seat: PlayerId,
+  action: Extract<GameAction, { type: "COMMIT_GROUND_FORCES" }>,
+) {
+  const key = state.tactical?.system;
+  const aboard = key === undefined ? 0 : totalUnits(state.systems[key].space[seat], isGroundForce);
+  const landed = action.landings.filter((l) => groundIn(l.units) > 0);
+  if (landed.length === 0) return `Land nothing: keep ${aboard} ground forces aboard`;
+  const defenders = (planet: string) =>
+    Object.entries(state.planets[planet].units)
+      .filter(([owner]) => Number(owner) !== seat)
+      .reduce((sum, [, units]) => sum + totalUnits(units, isGroundForce), 0);
+  const parts = landed.map((l) => {
+    const against = defenders(l.planet);
+    return `${groundIn(l.units)} on ${planetLabel(state, l.planet)}${against ? ` against ${against} defending` : ""}`;
+  });
+  const kept = aboard - landed.reduce((sum, l) => sum + groundIn(l.units), 0);
+  return `Land ${parts.join(", ")}` +
+    (action.custodians ? ` (removing the custodians token for ${paymentLabel(action.custodians)}, +1 VP)` : "") +
+    (kept > 0 ? `; keep ${kept} aboard` : "");
+}
+
+/** The menu line for one repositioning move, chosen with its activation. */
+export function repositionLabel(
+  state: GameState,
+  seat: PlayerId,
+  purpose: string,
+  target: SystemKey,
+  move: { moves: ShipMove[]; cargo: CargoPickup[] },
+) {
+  const costs = activationCosts(state, seat, target);
+  return `${purpose}: ${describeMove(state, seat, move.moves, move.cargo, target)}` +
+    (costs.length ? `; ${costs.join("; ")}` : "");
+}
+
+/** The menu line that stands for every repositioning move on offer. */
+export const repositionChoice = (count: number) =>
+  "Reposition: move ships without attacking or taking a planet, to defend a system, stage next to Mecatol Rex, " +
+  `work towards an objective or become neighbours (you then choose the move, from ${count}). ` +
+  "Spends a tactic token and locks the ships in the system you move to for the rest of the round.";
+
 /** A short, readable description of an action the agent could take. */
 export function describeAction(state: GameState, seat: PlayerId, action: GameAction): string {
   switch (action.type) {
@@ -851,8 +961,13 @@ export function describeAction(state: GameState, seat: PlayerId, action: GameAct
         );
       }
       return `Tactical action in ${systemLabel(state, action.system)}: ${parts.join("; ")}. ` +
-        `Bot's estimate of the gain: ${(plan?.value ?? 0).toFixed(1)}. The bot plays out movement and landing.`;
+        `Bot's estimate of the gain: ${(plan?.value ?? 0).toFixed(1)}. ` +
+        "Movement and landing follow this plan; where there is a real alternative you then choose between it and its variants.";
     }
+    case "MOVE_SHIPS":
+      return describeMove(state, seat, action.moves, action.cargo);
+    case "COMMIT_GROUND_FORCES":
+      return describeLanding(state, seat, action);
     case "STRATEGIC_ACTION":
       return `Play ${payloadName(action.payload)} (primary): ${payloadLabel(state, action.payload, seat)}`;
     case "PRODUCE": {

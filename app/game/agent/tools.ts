@@ -20,6 +20,7 @@ import { GameState, UnitType } from "../types";
 import { planetInfo } from "../engine/board";
 import { systemRef } from "./describe";
 import type { TalkTools } from "./talk";
+import { CUSTOM_ACTION_HELP } from "./custom";
 
 export type ToolSchema = {
   name: string;
@@ -60,7 +61,7 @@ export const TOOLS: ToolSchema[] = [
     parameters: {
       type: "object",
       properties: {
-        candidate: { type: "string", description: "Label of a menu candidate, e.g. 'C'." },
+        candidate: { type: "string", description: "Label of a menu candidate, e.g. 'C'. Required unless action is given." },
         rationale: { type: "string" },
         plan_note: { type: "string" },
         citations: {
@@ -68,8 +69,9 @@ export const TOOLS: ToolSchema[] = [
           items: { type: "string" },
           description: "Ids of guide passages or lessons that informed the choice, e.g. ['118-21', 'L3'].",
         },
+        action: { type: "string", description: CUSTOM_ACTION_HELP },
       },
-      required: ["candidate", "rationale", "plan_note"],
+      required: ["rationale", "plan_note"],
       additionalProperties: false,
     },
   },
@@ -189,7 +191,10 @@ export type ProposeDealArgs = {
 };
 
 export type ChooseArgs = {
+  /** The menu label; empty when a free-form action was given instead. */
   candidate: string;
+  /** A free-form game action (JSON text or an object), not yet checked. */
+  action?: unknown;
   rationale: string;
   plan_note: string;
   citations: string[];
@@ -218,10 +223,12 @@ const isString = (value: unknown): value is string =>
 export function parseChoose(raw: string, labels: string[]): Parsed<ChooseArgs> {
   const parsed = parseObject(raw);
   if (!parsed.ok) return parsed;
-  const { candidate, rationale, plan_note, citations } = parsed.value;
-  if (!isString(candidate)) return { ok: false, error: "candidate is required." };
-  const label = candidate.trim().toUpperCase();
-  if (!labels.includes(label)) {
+  const { candidate, rationale, plan_note, citations, action } = parsed.value;
+  // A free-form action stands in for the candidate (see custom.ts).
+  const custom = action !== undefined && action !== null && action !== "" ? action : undefined;
+  if (custom === undefined && !isString(candidate)) return { ok: false, error: "candidate is required." };
+  const label = custom === undefined ? (candidate as string).trim().toUpperCase() : "";
+  if (custom === undefined && !labels.includes(label)) {
     return { ok: false, error: `candidate must be one of ${labels.join(", ")}.` };
   }
   if (!isString(rationale)) return { ok: false, error: "rationale is required." };
@@ -229,6 +236,7 @@ export function parseChoose(raw: string, labels: string[]): Parsed<ChooseArgs> {
     ok: true,
     value: {
       candidate: label,
+      ...(custom !== undefined ? { action: custom } : {}),
       rationale: rationale.trim(),
       plan_note: typeof plan_note === "string" ? plan_note.trim() : "",
       citations: Array.isArray(citations)

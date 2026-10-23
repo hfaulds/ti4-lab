@@ -285,7 +285,7 @@ const enemyShipsNear = (
     (k) => otherShipOwners(state.systems[k], id).length > 0,
   );
 
-const shipsOf = (state: GameState, key: SystemKey, id: PlayerId): UnitCounts => {
+export const shipsOf = (state: GameState, key: SystemKey, id: PlayerId): UnitCounts => {
   const group = state.systems[key].space[id];
   const units: UnitCounts = {};
   for (const type of unitTypes(group)) {
@@ -303,7 +303,7 @@ const addCounts = (a: UnitCounts, b: UnitCounts): UnitCounts => {
 };
 
 /** Chance the player wins a space combat between these fleets. */
-function winChance(
+export function winChance(
   state: GameState,
   id: PlayerId,
   ours: UnitCounts,
@@ -770,7 +770,7 @@ type MovementPlan = {
   groundForces: number;
 };
 
-const shipStrength = (state: GameState, id: PlayerId, type: UnitType) => {
+export const shipStrength = (state: GameState, id: PlayerId, type: UnitType) => {
   const unit = unitOf(state, id, type);
   if (!unit?.combat) return 0;
   const dice = unit.combatDice ?? 1;
@@ -787,7 +787,7 @@ const shipStrength = (state: GameState, id: PlayerId, type: UnitType) => {
  * (with bonuses such as Slipstream), only with Gravity Drive's +1, or not
  * at all.
  */
-function reachBy(
+export function reachBy(
   state: GameState,
   id: PlayerId,
   origin: SystemKey,
@@ -1185,7 +1185,7 @@ function tradeShipPlan(state: GameState, id: PlayerId, key: SystemKey): Plan | u
  * The cheapest single ship that can move to `key` without stranding cargo,
  * among the origins where `gainOf` is positive, and the best gain.
  */
-function oneShipMove(
+export function oneShipMove(
   state: GameState,
   id: PlayerId,
   key: SystemKey,

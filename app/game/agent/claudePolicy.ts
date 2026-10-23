@@ -13,6 +13,7 @@ import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { SYSTEM_PROMPT } from "./rules";
 import {
+  checkCustom,
   Decision,
   DecisionRequest,
   MAX_LOOKUPS,
@@ -80,6 +81,7 @@ export class ClaudePolicy implements Policy {
           rationale: z.string(),
           plan_note: z.string(),
           citations: z.array(z.string()).optional(),
+          action: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
         },
         async (args) => {
           const record = (result: string) => {
@@ -89,8 +91,11 @@ export class ClaudePolicy implements Policy {
           if (chosen) return record("Only one choice per decision.");
           const parsed = parseChoose(JSON.stringify(args), labels);
           if (!parsed.ok) return record(`Error: ${parsed.error}`);
+          const custom = parsed.value.action !== undefined ? checkCustom(request, parsed.value.action) : undefined;
+          if (custom && !custom.ok) return record(`Error: ${custom.error}`);
           chosen = {
-            label: parsed.value.candidate,
+            label: custom ? undefined : parsed.value.candidate,
+            ...(custom ? { custom: custom.action } : {}),
             rationale: parsed.value.rationale,
             planNote: parsed.value.plan_note,
             citations: parsed.value.citations.filter((id) => shown.has(id)),

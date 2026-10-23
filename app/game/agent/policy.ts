@@ -20,6 +20,7 @@ import {
   TOOLS,
 } from "./tools";
 import type { TalkTools } from "./talk";
+import type { GameAction } from "../actions";
 
 export type MenuEntry = { label: string; text: string };
 
@@ -49,7 +50,23 @@ export type DecisionRequest = {
    * table to talk to, in which case the talk tools are not offered.
    */
   talk?: TalkTools;
+  /**
+   * Checks a free-form action given with choose instead of a candidate
+   * (see custom.ts), against the real position. Absent where only the
+   * menu is accepted.
+   */
+  custom?: (raw: unknown) => CustomCheck;
 };
+
+export type CustomCheck = { ok: true; action: GameAction } | { ok: false; error: string };
+
+/** A free-form action given with choose: the action to play, or the error to send back. */
+export function checkCustom(request: DecisionRequest, raw: unknown): CustomCheck {
+  if (!request.custom) {
+    return { ok: false, error: "A free-form action is not accepted for this decision: choose a candidate." };
+  }
+  return request.custom(raw);
+}
 
 export type ToolStep = { tool: string; arguments: string; result: string };
 
@@ -67,6 +84,8 @@ export type Usage = {
 export type Decision = {
   /** The chosen menu label, or undefined if the policy failed to choose. */
   label?: string;
+  /** A free-form action chosen instead of a menu label, already checked. */
+  custom?: GameAction;
   rationale: string;
   planNote: string;
   /** Guide passage ids the agent cited; only ones it was shown. */
@@ -324,9 +343,13 @@ export class ChatPolicy implements Policy {
           result = runTalkTool(request.talk, call.function.name, call.function.arguments);
         } else if (call.function.name === "choose") {
           const args = parseChoose(call.function.arguments, labels);
-          if (args.ok && !chosen) {
+          const custom = args.ok && !chosen && args.value.action !== undefined ? checkCustom(request, args.value.action) : undefined;
+          if (custom && !custom.ok) {
+            result = `Error: ${custom.error}`;
+          } else if (args.ok && !chosen) {
             chosen = {
-              label: args.value.candidate,
+              label: custom ? undefined : args.value.candidate,
+              ...(custom ? { custom: custom.action } : {}),
               rationale: args.value.rationale,
               planNote: args.value.plan_note,
               citations: args.value.citations.filter((id) => shown.has(id)),

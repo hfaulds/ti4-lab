@@ -113,12 +113,20 @@ movement, landings, production orders, research options and payments. The
 menu lists the top few of each kind, ranked by the bot, so it shows the
 bot's view without deciding. After the agent picks an intent, the harness
 plays out its steps (activation, movement, landing, production) through the
-bot's step logic and validates each one.
+bot's step logic and validates each one. Once a system is activated, the
+agent chooses which ships move and where ground forces land from the bot's
+plan (first) and its variants, when there is more than one (`moves.ts`). A
+"Reposition" option, with a follow-up menu like Stall's, offers moves the
+bot sees no gain in: defending a threatened system, staging next to Mecatol
+Rex, positional objectives, becoming neighbours.
 
-A free-form option (`custom: GameAction`) stays available for moves the menu
-misses. It is validated with `applyAction`; an error goes back to the model
-once, and after a second failure the bot's top candidate is played.
-Free-form use is logged: when it is frequent, the menu is missing something.
+A free-form option (`action` on `choose`, a JSON GameAction with systems as
+tile numbers) stays available for moves the menu misses. It is validated
+with `applyAction` and the agent boundary; an error goes back to the model,
+and after three failures in a decision only the menu is accepted (the agent
+is asked again; the bot never plays its move). Free-form use is logged
+(`custom` on the decision) and counted in the play and batch summaries:
+when it is frequent, the menu is missing something.
 
 ### Tools
 

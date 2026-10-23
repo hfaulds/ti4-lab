@@ -32,6 +32,7 @@
  *
  * When the games are done, or with `summarize` on logs already played, it
  * writes <out>/summary.md and summary.json: per game the result, fallbacks,
+ * free-form moves (frequent ones mean the menu is missing something),
  * checks fired and moves changed on review, deals kept and broken; and a
  * list of decisions worth reviewing (choices that still trip a check,
  * changed moves, fallbacks, broken deals).
@@ -65,6 +66,8 @@ type GameSummary = {
   vp: number[];
   decisions: number;
   fallbacks: number;
+  /** Moves the agent wrote itself rather than choosing from the menu. */
+  custom: number;
   retries: number;
   minutes: number;
   /** Claude's estimate at list prices; a subscription is not billed it. */
@@ -100,6 +103,7 @@ function summarize(file: string, log: ReplayLog): GameSummary {
     vp: log.result.vp,
     decisions: decisions.length,
     fallbacks: decisions.filter((d) => d.fallback).length,
+    custom: decisions.filter((d) => d.custom).length,
     retries: decisions.reduce((n, d) => n + (d.usage.retries ?? 0), 0),
     minutes: Math.round(decisions.reduce((n, d) => n + d.ms, 0) / 60000),
     costUsd: decisions.reduce((n, d) => n + (d.usage.costUsd ?? 0), 0),
@@ -130,19 +134,19 @@ function report(dir: string, games: GameSummary[], failed: string[]) {
     `# Batch ${dir}`,
     "",
     `${games.length} games${failed.length ? ` (${failed.length} failed: ${failed.join(", ")})` : ""}, ` +
-      `${decisions} decisions, ${sum((g) => g.fallbacks)} fallbacks, ${sum((g) => g.minutes)} decision-minutes, ` +
+      `${decisions} decisions, ${sum((g) => g.fallbacks)} fallbacks, ${sum((g) => g.custom ?? 0)} free-form moves, ${sum((g) => g.minutes)} decision-minutes, ` +
       `about $${sum((g) => g.costUsd).toFixed(2)} at list prices.`,
     `Checks fired on ${sum((g) => g.reviewed)} first choices; ${sum((g) => g.changed)} moves changed after the warning. ` +
       `Choices played that still trip a check: ${counts(tripped)}.`,
     `Table talk: ${sum((g) => g.messages)} messages; deals ${counts(deals)}.`,
     "",
-    "| Seed | Round | Winner | VP | Decisions | Fallbacks | Changed / warned | Tripped | Deals | Log |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Seed | Round | Winner | VP | Decisions | Fallbacks | Free-form | Changed / warned | Tripped | Deals | Log |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...games.map((g) => {
       const winner = g.winner !== undefined ? `P${g.winner} ${g.factions[g.winner]}` : "-";
       return (
         `| ${g.seed ?? "-"} | ${g.round}${g.finished ? " (end)" : ""} | ${winner} | ${g.vp.join("/")} | ${g.decisions} | ` +
-        `${g.fallbacks} | ${g.changed} / ${g.reviewed} | ${counts(g.tripped)} | ${counts(g.deals)} | ${g.file} |`
+        `${g.fallbacks} | ${g.custom ?? 0} | ${g.changed} / ${g.reviewed} | ${counts(g.tripped)} | ${counts(g.deals)} | ${g.file} |`
       );
     }),
     "",

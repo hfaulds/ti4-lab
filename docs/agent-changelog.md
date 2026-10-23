@@ -22,6 +22,24 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-23: the agent moves its own ships, and can write its own move
+
+- Version: not yet recorded (routing version 6).
+- Failure: menu missing the right move. The menu only offered systems the
+  bot valued (at most 6), the bot chose the ships and landings, and there
+  was no free-form move, so the agent could not pull a fleet home, stage
+  next to Mecatol Rex or send a lone destroyer to make a neighbour.
+- Change: a "Reposition" option with a follow-up menu of moves (defend,
+  stage by Mecatol Rex, positional objectives, neighbours), played when the
+  ships move; movement and landing menus after an activation with the bot's
+  plan first and its variants (a fleet left behind, a ship kept back,
+  attacking without carriers, everything that can reach, a single ship;
+  each planet to land on, or staying aboard); and an optional free-form
+  `action` on choose, checked against the rules, recorded as `custom` and
+  counted in the summaries.
+- Numbers: not measured. First-candidate smoke games (seeds 1-3, all
+  seats, 2 rounds) have 0 fallbacks and play the bot's game.
+
 ## 2026-10-22: deals are weighed, X-1 is the meta, and points can be swapped
 
 - Version: not yet recorded (routing version 5).

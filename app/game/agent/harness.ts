@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { PlayerId } from "~/types";
 import { GameAction, GameActionType } from "../actions";
 import { MoveNote } from "../history";
-import { GameState, Prompt } from "../types";
+import { GameState, Prompt, SystemKey } from "../types";
 import { victoryPoints } from "../engine/control";
 import { openPrompts, totalUnits } from "../engine/helpers";
 import { applyAction } from "../engine/index";
@@ -17,10 +17,23 @@ import {
   describeGame,
   describeTurn,
   isStall,
+  repositionChoice,
+  repositionLabel,
   stallChoice,
   stallLabel,
 } from "./describe";
-import { Decision, MenuEntry, noUsage, Plan, Policy, Usage } from "./policy";
+import {
+  actionKey,
+  keepsEverything,
+  landingVariants,
+  MAX_REPOSITIONS,
+  movementVariants,
+  MoveShips,
+  describeStep,
+  repositions,
+} from "./moves";
+import { MAX_CUSTOM_FAILURES, readCustomAction } from "./custom";
+import { CustomCheck, Decision, DecisionRequest, MenuEntry, noUsage, Plan, Policy, Usage } from "./policy";
 import { SYSTEM_PROMPT } from "./rules";
 import {
   SCRIPTED_BOT_VERSION,
@@ -80,6 +93,28 @@ export function agentBoundaryProblem(
   return undefined;
 }
 
+/**
+ * A free-form action from the agent (see custom.ts), checked as a menu
+ * move would be: within the agents' boundary, legal for the engine, and,
+ * for a move, leaving nothing behind to be lost.
+ */
+export function checkCustomAction(state: GameState, seat: PlayerId, raw: unknown): CustomCheck {
+  const read = readCustomAction(state, raw);
+  if (!read.ok) return read;
+  const { action } = read;
+  const boundary = agentBoundaryProblem(state, seat, action);
+  if (boundary) return { ok: false, error: boundary };
+  const result = applyAction(state, seat, action);
+  if (!result.ok) return { ok: false, error: result.error };
+  if (action.type === "MOVE_SHIPS" && !keepsEverything(state, seat, action)) {
+    return {
+      ok: false,
+      error: "That move leaves fighters or ground forces behind with no ship to carry them, so they would be lost.",
+    };
+  }
+  return { ok: true, action };
+}
+
 // --- Routing --------------------------------------------------------------------
 
 /** Prompts with real choices in them; the rest go to the scripted bot. */
@@ -90,7 +125,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 5;
+export const ROUTING_VERSION = 6;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -115,6 +150,13 @@ export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | und
   if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "production") {
     return active;
   }
+  // And which ships move once it has activated a system, and where they land.
+  if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "movement") {
+    return active;
+  }
+  if (state.phase === "action" && state.tactical?.player === active && state.tactical.step === "commit") {
+    return buildMenu(state, active).length > 1 ? active : undefined;
+  }
   if (state.phase === "action" && !state.tactical && state.actionsThisTurn === 0) {
     return active;
   }
@@ -131,6 +173,12 @@ export type Candidate = MenuEntry & {
   action: GameAction;
   /** For the one "Stall" option: every stall on offer, the first played by default. */
   stalls?: GameAction[];
+  /**
+   * For the one "Reposition" option: each move on offer, as the follow-up
+   * menu shows it, with its activation as `action` and the move to play
+   * once its ships move.
+   */
+  repositions?: (Candidate & { move: MoveShips })[];
 };
 
 /**
@@ -276,12 +324,14 @@ export function buildMenu(
   const offer = (candidates: GameAction[]) => {
     for (const action of candidates) {
       if (legal.length >= MAX_CANDIDATES) return;
-      const key = JSON.stringify(action);
+      const key = actionKey(action);
       if (seen.has(key)) continue;
       seen.add(key);
       if (agentBoundaryProblem(state, player, action)) continue;
       if (action.type === "ACTIVATE_SYSTEM" && activations >= MAX_ACTIVATIONS) continue;
       if (!applyAction(state, player, action).ok) continue;
+      // Past the planner's own move, no move that loses what it leaves behind.
+      if (action.type === "MOVE_SHIPS" && legal.length > 0 && !keepsEverything(state, player, action)) continue;
       if (action.type === "ACTIVATE_SYSTEM") activations++;
       legal.push(action);
     }
@@ -309,6 +359,11 @@ export function buildMenu(
   // What the bot's reservations and threshold hide comes after its own picks.
   const wider = withWiderChoices(() => scriptedCandidates(state, talk));
   offer(wider?.actions ?? []);
+  // Once a system is activated: other ways to move in, and to land.
+  if (!prompt && state.tactical?.player === player) {
+    if (state.tactical.step === "movement") offer(movementVariants(state, player));
+    if (state.tactical.step === "commit") offer(landingVariants(state, player));
+  }
   if (state.tactical?.step === "production" && state.tactical.player === player) {
     offer(
       productionChoices(state, player, state.tactical.system).map(
@@ -322,13 +377,36 @@ export function buildMenu(
     (a) => a.type === "ACTIVATE_SYSTEM" && isStall(state, player, a.system),
   );
   const entries = legal.filter((a) => !stalls.includes(a) || a === stalls[0]);
-  return entries.map((action, i) => ({
+  const menu: Candidate[] = entries.map((action, i) => ({
     label: LABELS[i],
     ...(action === stalls[0]
       ? { text: stallChoice(stalls.length), stalls }
       : { text: describeChoice(state, player, action) ?? describeAction(state, player, action) }),
     action,
   }));
+  // Moves the planner sees no gain in are one "Reposition" option, last.
+  const moves = repositionMenu(state, player, legal);
+  if (moves.length > 0) {
+    menu.push({ label: LABELS[menu.length], text: repositionChoice(moves.length), action: moves[0].action, repositions: moves });
+  }
+  return menu;
+}
+
+/**
+ * Where to reposition: moves into systems the menu does not already
+ * activate (see moves.ts), each with the activation that starts it.
+ */
+function repositionMenu(state: GameState, seat: PlayerId, offered: GameAction[]) {
+  const activated = new Set(offered.flatMap((a) => (a.type === "ACTIVATE_SYSTEM" ? [a.system] : [])));
+  return repositions(state, seat, activated)
+    .map((r) => ({ ...r, action: { type: "ACTIVATE_SYSTEM", system: r.system } as GameAction }))
+    .filter((r) => !agentBoundaryProblem(state, seat, r.action))
+    .map((r, i) => ({
+      label: LABELS[i],
+      text: repositionLabel(state, seat, r.purpose, r.system, r.move),
+      action: r.action,
+      move: r.move,
+    }));
 }
 
 /**
@@ -379,6 +457,15 @@ export type DecisionRecord = {
   citations: string[];
   /** Where the agent stalled, when it chose the Stall option. */
   stall?: { menu: MenuEntry[]; chosen: string; rationale: string };
+  /** The move the agent chose, when it chose the Reposition option. */
+  reposition?: { menu: MenuEntry[]; chosen: string; rationale: string };
+  /**
+   * The agent wrote its own action instead of choosing from the menu
+   * (`chosen` is then "custom"). Frequent use means the menu misses moves.
+   */
+  custom?: true;
+  /** The free-form action in words. */
+  customText?: string;
   /** What the checks found in the agent's first choice, and what it did then. */
   review?: ReviewRecord;
   steps: Decision["steps"];
@@ -397,10 +484,13 @@ export function moveNote(record: DecisionRecord): MoveNote | undefined {
   if (record.forced && !record.rationale) return undefined;
   const option = (label: string) =>
     `${label}. ${record.menu.find((m) => m.label === label)?.text ?? ""}`;
-  const where = record.stall?.menu.find((m) => m.label === record.stall?.chosen);
+  const follow = record.stall ?? record.reposition;
+  const where = follow?.menu.find((m) => m.label === follow?.chosen);
   return {
-    chosen: option(record.chosen) + (where ? ` Chose: ${where.text}.` : ""),
-    rationale: [record.rationale, record.stall?.rationale].filter(Boolean).join(" "),
+    chosen: record.custom
+      ? `Own move: ${record.customText ?? ""}`
+      : option(record.chosen) + (where ? ` Chose: ${where.text}.` : ""),
+    rationale: [record.rationale, follow?.rationale].filter(Boolean).join(" "),
     plan: record.planNote || undefined,
     options: record.menu.map((m) => option(m.label)),
     fallback: record.fallback ? (record.error ?? "No choice was made.") : undefined,
@@ -480,7 +570,7 @@ export function agentVersion(
       ...(review ? { checks: CHECKS_VERSION } : {}),
       routing: ROUTING_VERSION,
       bot: SCRIPTED_BOT_VERSION,
-      menu: [MAX_ACTIVATIONS, MAX_CANDIDATES],
+      menu: [MAX_ACTIVATIONS, MAX_CANDIDATES, MAX_REPOSITIONS, MAX_CUSTOM_FAILURES],
     }),
   );
   return hash.digest("hex").slice(0, 12);
@@ -548,6 +638,24 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
   const persist = { onWait: options.onWait, firstWait: options.firstWaitMs, persist: true };
   const pinnedBlock = formatPinnedLessons(pinned);
   const pinnedLabels = new Map(pinned.map((l) => [l.id, lessonLabel(l)]));
+  /**
+   * Moves the agent chose with an activation (the Reposition option), by
+   * seat, played once that activation reaches its movement step.
+   */
+  const pending = new Map<PlayerId, { system: SystemKey; move: MoveShips }>();
+  const pendingMove = (current: GameState, seat: PlayerId): GameAction | undefined => {
+    const planned = pending.get(seat);
+    if (!planned) return undefined;
+    const tactical = current.tactical;
+    // Answers to the activation come first; the move waits for them.
+    if (tactical?.player === seat && tactical.system === planned.system && tactical.step === "movement" && openPrompts(current).length > 0) {
+      return undefined;
+    }
+    pending.delete(seat);
+    if (tactical?.player !== seat || tactical.system !== planned.system || tactical.step !== "movement") return undefined;
+    // Should the board have changed, the agent chooses from the movement menu.
+    return keepsEverything(current, seat, planned.move) ? planned.move : undefined;
+  };
   // Seat, round and phase of each briefing given, so each is given once.
   const briefed = new Set<string>();
   const log: ReplayLog = {
@@ -580,7 +688,13 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
     let note: MoveNote | undefined;
 
     const seat = agentToMove(state, agentSeats);
-    const menu = seat !== undefined ? buildMenu(state, seat, talk) : [];
+    // A move chosen with its activation is played when the ships move.
+    const repositioned = seat !== undefined ? pendingMove(state, seat) : undefined;
+    const menu: Candidate[] = repositioned
+      ? [{ label: "A", text: describeAction(state, seat!, repositioned), action: repositioned }]
+      : seat !== undefined
+        ? buildMenu(state, seat, talk)
+        : [];
     if (seat !== undefined && menu.length > 0) {
       player = seat;
       const started = Date.now();
@@ -600,8 +714,29 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
             ? guides.briefing(seat, step)
             : undefined;
         if (briefing) briefed.add(key);
-        const position = [describeTurn(state, seat), describeMoment(state, seat)].filter(Boolean).join("\n\n");
-        const request = {
+        const position = [describeTurn(state, seat), describeMoment(state, seat), describeStep(state, seat)]
+          .filter(Boolean)
+          .join("\n\n");
+        // Free-form actions are checked on the real position; after a few
+        // that fail, only the menu is accepted, and the agent is asked again.
+        let customFailures = 0;
+        const custom = (raw: unknown): CustomCheck => {
+          if (customFailures >= MAX_CUSTOM_FAILURES) {
+            return {
+              ok: false,
+              error: "Free-form actions are no longer accepted for this decision: choose a menu candidate.",
+            };
+          }
+          const checked = checkCustomAction(state, seat, raw);
+          if (!checked.ok) customFailures++;
+          return checked;
+        };
+        const usable = (answer: Decision) =>
+          menu.some((c) => c.label === answer.label) ||
+          (answer.custom !== undefined &&
+            customFailures < MAX_CUSTOM_FAILURES &&
+            checkCustomAction(state, seat, answer.custom).ok);
+        const request: DecisionRequest = {
           game: games.get(seat)!,
           turn: position + talk.describeFor(state, seat),
           planNote: planNotes.get(seat) ?? "",
@@ -612,6 +747,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           briefing,
           pinnedLessons: pinned.map((l) => l.id),
           talk: talk.toolsFor(state, seat),
+          custom,
         };
         // The agent plans before each of its own turns, then moves.
         const ownTurn =
@@ -624,6 +760,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
             { onWait: options.onWait, firstWait: options.firstWaitMs },
           );
           planning = planned.answer;
+          // Planning is not a move: only choose takes a free-form action.
           if (planned.error) error = `Planning failed: ${planned.error}`;
           // A reply too short to be a plan ("see above") keeps the last one.
           if (planning?.text && planning.text.length < MIN_PLAN_LENGTH) {
@@ -638,19 +775,21 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           // Whatever was said or agreed while planning shows when deciding.
           request.turn = position + talk.describeFor(state, seat);
         }
-        const decided = await untilAnswered(
-          () => policy.decide(request),
-          (answer) => menu.some((c) => c.label === answer.label),
-          persist,
-        );
+        const decided = await untilAnswered(() => policy.decide(request), usable, persist);
         decision = decided.answer;
         error = decided.error ?? decision?.error ?? error;
+        // A free-form action that is a menu move is that menu move.
+        if (decision?.custom) {
+          const key = actionKey(decision.custom);
+          const same = menu.find((c) => !c.stalls && !c.repositions && actionKey(c.action) === key);
+          if (same) decision = { ...decision, label: same.label, custom: undefined };
+        }
         // The checks look at the choice; a warned agent may keep it or change it.
-        if (decision && options.review !== false) {
+        if (decision && !decision.custom && options.review !== false) {
           const reviewed = await reviewChoice(state, seat, menu, request, decision, async (again) =>
             (
               await untilAnswered(
-                () => policy.decide(again),
+                () => policy.decide({ ...again, custom: undefined }),
                 (answer) => menu.some((c) => c.label === answer.label),
                 persist,
               )
@@ -660,19 +799,21 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           review = reviewed.review;
         }
       }
-      const picked = menu.find((c) => c.label === decision?.label);
+      const custom = decision?.custom;
+      const picked = custom ? undefined : menu.find((c) => c.label === decision?.label);
       const chosen = picked ?? menu[0];
-      action = chosen.action;
-      // Choosing to stall leads to choosing where.
-      let stall: DecisionRecord["stall"];
-      if (decision && picked?.stalls && picked.stalls.length > 1) {
-        const spots = stallMenu(state, seat, picked.stalls);
+      action = custom ?? chosen.action;
+      /**
+       * Asks where, after a choice that stands for several moves; the
+       * first spot (the planner's) is played if the agent cannot answer.
+       */
+      const askWhere = async <C extends Candidate>(spots: C[], why: string) => {
         const where = (
           await untilAnswered(
             () =>
               policy.decide({
                 game: games.get(seat)!,
-                turn: `${describeTurn(state, seat)}\n\nYou chose to stall: ${decision!.rationale}\nNow choose where.`,
+                turn: `${describeTurn(state, seat)}\n\n${why}: ${decision!.rationale}\nNow choose where.`,
                 planNote: decision!.planNote || (planNotes.get(seat) ?? ""),
                 menu: spots.map(({ label, text }) => ({ label, text })),
                 lookup: (args) => lookup(state, args),
@@ -682,19 +823,38 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           )
         ).answer;
         const spot = spots.find((o) => o.label === where?.label) ?? spots[0];
-        action = spot.action;
-        stall = {
+        if (where) {
+          decision!.steps.push(...where.steps);
+          for (const k of ["inputTokens", "cachedInputTokens", "outputTokens", "requests", "retries"] as const) {
+            decision!.usage[k] += where.usage[k];
+          }
+          if (where.usage.costUsd) decision!.usage.costUsd = (decision!.usage.costUsd ?? 0) + where.usage.costUsd;
+        }
+        const record = {
           menu: spots.map(({ label, text }) => ({ label, text })),
           chosen: spot.label,
           rationale: where?.rationale ?? "",
         };
-        if (where) {
-          decision.steps.push(...where.steps);
-          for (const k of ["inputTokens", "cachedInputTokens", "outputTokens", "requests", "retries"] as const) {
-            decision.usage[k] += where.usage[k];
-          }
-          if (where.usage.costUsd) decision.usage.costUsd = (decision.usage.costUsd ?? 0) + where.usage.costUsd;
-        }
+        return { spot, record };
+      };
+      // Choosing to stall leads to choosing where.
+      let stall: DecisionRecord["stall"];
+      if (decision && picked?.stalls && picked.stalls.length > 1) {
+        const { spot, record } = await askWhere(stallMenu(state, seat, picked.stalls), "You chose to stall");
+        action = spot.action;
+        stall = record;
+      }
+      // Choosing to reposition leads to choosing the move, played when the ships move.
+      let reposition: DecisionRecord["reposition"];
+      if (picked?.repositions) {
+        const moves = picked.repositions;
+        const { spot, record } =
+          decision && moves.length > 1
+            ? await askWhere(moves, "You chose to reposition")
+            : { spot: moves[0], record: undefined };
+        action = spot.action;
+        reposition = record ?? { menu: [{ label: spot.label, text: spot.text }], chosen: spot.label, rationale: "" };
+        if (spot.action.type === "ACTIVATE_SYSTEM") pending.set(seat, { system: spot.action.system, move: spot.move });
       }
       // A plan written this turn stands; otherwise the move's note updates it.
       if (decision?.planNote && !planning?.text) planNotes.set(seat, decision.planNote);
@@ -717,13 +877,17 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         phase: state.phase,
         player: seat,
         menu: menu.map(({ label, text }) => ({ label, text })),
-        chosen: chosen.label,
-        fallback: menu.length > 1 && !picked,
+        chosen: custom ? "custom" : chosen.label,
+        fallback: menu.length > 1 && !picked && !custom,
         forced: menu.length === 1,
-        rationale: decision?.rationale ?? forcedReason(state, seat, menu),
+        rationale:
+          decision?.rationale ??
+          (repositioned ? "Carries out the reposition chosen with the activation." : forcedReason(state, seat, menu)),
         planNote: planNotes.get(seat) ?? "",
         citations: cited.map((id) => pinnedLabels.get(id) ?? guides?.label(id) ?? id),
         stall,
+        reposition,
+        ...(custom ? { custom: true as const, customText: describeAction(state, seat, custom) } : {}),
         review,
         steps,
         usage,

@@ -67,7 +67,7 @@ Heuristics about how to play well (scoring tempo, your slice, Mecatol and Imperi
 
 # How to answer
 
-The menu lists legal moves as labelled candidates. Each line was prepared by a simple scripted planner, which also carries out the details of the move you pick (exact ships and landings). When a tactical action reaches production, or you take Warfare's secondary, you choose what to build from a list of builds and payments; the planner's own build comes first. Its estimates are a guide, not the answer: weigh them against the objectives, your opponents and the rest of the round.
+The menu lists legal moves as labelled candidates. Each line was prepared by a simple scripted planner. Once you activate a system, you choose which ships move in and what they carry, then where ground forces land, from the planner's plan (listed first) and its variants, whenever there is more than one. The Reposition option, when offered, moves ships somewhere the planner sees no gain in: to defend one of your systems, stage next to Mecatol Rex, work towards a positional objective or become neighbours with a player. When a tactical action reaches production, or you take Warfare's secondary, you choose what to build from a list of builds and payments; the planner's own build comes first. Its estimates are a guide, not the answer: weigh them against the objectives, your opponents and the rest of the round.
 
 Use the lookup tool for exact data on a faction, unit, technology, objective or planet when it matters; strategy cards are described in the game block. Lookups are limited per decision, so check only what could change your choice.
 
@@ -111,6 +111,7 @@ Points swaps are another deal of the meta: two neighbours trade their Support fo
 
 Then call choose exactly once with:
 - candidate: the label of the move (for example "C").
+- action (optional, instead of candidate): a legal move the menu does not offer, written as a JSON game action (the choose tool shows the format). It is checked against the rules, and you are told why if it is not legal. Use it only when no candidate will do.
 - rationale: two or three sentences in terms of this board: what the move gains, and why it beats the next best option.
 - plan_note: a short plan for your next few turns, or your plan as it stands if you were given one. It is shown to you at your next decision, so use it to stay consistent.
 - citations: the ids of any guide passages or lessons that shaped the choice, or an empty list.

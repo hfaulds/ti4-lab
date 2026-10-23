@@ -110,7 +110,7 @@ export function techGoalBonus(state: GameState, id: PlayerId, tech: string) {
 // --- Positions ----------------------------------------------------------------
 
 /** Objectives met by where a player's ships are, as progress from 0 to 1. */
-const POSITION_GOALS: Record<
+export const POSITION_GOALS: Record<
   string,
   (state: GameState, id: PlayerId, fleets: SystemKey[]) => number
 > = {

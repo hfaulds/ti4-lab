@@ -92,11 +92,12 @@ export class ClaudePolicy implements Policy {
         "choose",
         describe("choose"),
         {
-          candidate: z.string(),
+          candidate: z.string().optional(),
           rationale: z.string(),
           plan_note: z.string(),
           citations: z.array(z.string()).optional(),
           trade: TRADE_ARG.optional(),
+          action: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
         },
         async (args) => {
           const record = (result: string) => {

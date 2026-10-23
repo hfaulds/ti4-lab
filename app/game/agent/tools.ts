@@ -20,6 +20,7 @@ import { GameState, UnitType } from "../types";
 import { planetInfo } from "../engine/board";
 import { systemRef } from "./describe";
 import type { TalkTools } from "./talk";
+import { CUSTOM_ACTION_HELP } from "./custom";
 import { parseTrade, TradeArgs } from "./trades";
 
 export type ToolSchema = {
@@ -95,7 +96,7 @@ export const TOOLS: ToolSchema[] = [
     parameters: {
       type: "object",
       properties: {
-        candidate: { type: "string", description: "Label of a menu candidate, e.g. 'C'." },
+        candidate: { type: "string", description: "Label of a menu candidate, e.g. 'C'. Required unless action is given." },
         rationale: { type: "string" },
         plan_note: { type: "string" },
         citations: {
@@ -104,8 +105,9 @@ export const TOOLS: ToolSchema[] = [
           description: "Ids of guide passages or lessons that informed the choice, e.g. ['118-21', 'L3'].",
         },
         trade: TRADE_SCHEMA,
+        action: { type: "string", description: CUSTOM_ACTION_HELP },
       },
-      required: ["candidate", "rationale", "plan_note"],
+      required: ["rationale", "plan_note"],
       additionalProperties: false,
     },
   },
@@ -232,8 +234,10 @@ export type ProposeDealArgs = {
 };
 
 export type ChooseArgs = {
-  /** The menu label; empty when a trade is offered instead. */
+  /** The menu label; empty when a trade or a free-form action was given instead. */
   candidate: string;
+  /** A free-form game action (JSON text or an object), not yet checked. */
+  action?: unknown;
   rationale: string;
   plan_note: string;
   citations: string[];
@@ -264,21 +268,24 @@ const isString = (value: unknown): value is string =>
 export function parseChoose(raw: string, labels: string[]): Parsed<ChooseArgs> {
   const parsed = parseObject(raw);
   if (!parsed.ok) return parsed;
-  const { candidate, rationale, plan_note, citations, trade } = parsed.value;
-  // A composed trade stands in for the candidate.
+  const { candidate, rationale, plan_note, citations, trade, action } = parsed.value;
+  // A composed trade, or else a free-form action (see custom.ts), stands in for the candidate.
   const offer = trade === undefined || trade === null ? undefined : parseTrade(trade);
   if (offer && !offer.ok) return offer;
+  const custom = !offer && action !== undefined && action !== null && action !== "" ? action : undefined;
+  const instead = !!offer || custom !== undefined;
   const label = isString(candidate) ? candidate.trim().toUpperCase() : "";
-  if (!offer && !label) return { ok: false, error: "candidate is required." };
-  if (!offer && !labels.includes(label)) {
+  if (!instead && !label) return { ok: false, error: "candidate is required." };
+  if (!instead && !labels.includes(label)) {
     return { ok: false, error: `candidate must be one of ${labels.join(", ")}.` };
   }
   if (!isString(rationale)) return { ok: false, error: "rationale is required." };
   return {
     ok: true,
     value: {
-      candidate: offer ? "" : label,
+      candidate: instead ? "" : label,
       ...(offer ? { trade: offer.value } : {}),
+      ...(custom !== undefined ? { action: custom } : {}),
       rationale: rationale.trim(),
       plan_note: typeof plan_note === "string" ? plan_note.trim() : "",
       citations: Array.isArray(citations)

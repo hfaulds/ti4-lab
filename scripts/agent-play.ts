@@ -163,7 +163,9 @@ const log = await playAgentGame({
   onDecision: (record) => {
     appendFileSync(live, `${JSON.stringify(record)}\n`);
     if (flag("quiet") || record.forced) return;
-    const chosen = record.menu.find((m) => m.label === record.chosen);
+    const chosen = record.custom
+      ? { text: `(free-form) ${record.customText}` }
+      : record.menu.find((m) => m.label === record.chosen);
     const tag = record.fallback ? ` [fallback: ${record.error ?? "no choice"}]` : "";
     const who = agentSeats.length > 1 ? `P${record.player} ` : "";
     console.log(`${who}r${record.round} ${record.phase} ${record.chosen}. ${chosen?.text}${tag}`);
@@ -211,6 +213,7 @@ console.log(
 );
 console.log(
   `${decisions.length} agent decisions, ${decisions.filter((d) => d.fallback).length} fallbacks, ` +
+    `${decisions.filter((d) => d.custom).length} free-form moves, ` +
     `${total.requests} requests (${total.retries} retried). Tokens: ${total.input} in (${total.cached} cached), ${total.output} out; ` +
     `about $${cost.toFixed(3)} ${total.reported ? "as Claude reports it (list prices; a subscription is not billed this)" : "at peak prices"}.`,
 );

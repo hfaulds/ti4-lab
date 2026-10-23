@@ -57,7 +57,23 @@ export type DecisionRequest = {
    * not propose a trade at this decision.
    */
   trade?: (args: TradeArgs) => { action: GameAction; text: string } | { error: string };
+  /**
+   * Checks a free-form action given with choose instead of a candidate
+   * (see custom.ts), against the real position. Absent where only the
+   * menu is accepted.
+   */
+  custom?: (raw: unknown) => CustomCheck;
 };
+
+export type CustomCheck = { ok: true; action: GameAction } | { ok: false; error: string };
+
+/** A free-form action given with choose: the action to play, or the error to send back. */
+export function checkCustom(request: DecisionRequest, raw: unknown): CustomCheck {
+  if (!request.custom) {
+    return { ok: false, error: "A free-form action is not accepted for this decision: choose a candidate." };
+  }
+  return request.custom(raw);
+}
 
 export type ToolStep = { tool: string; arguments: string; result: string };
 
@@ -77,6 +93,8 @@ export type Decision = {
   label?: string;
   /** A trade the agent composed and offered instead of a menu candidate, already checked. */
   trade?: { action: GameAction; text: string };
+  /** A free-form action chosen instead of a menu label, already checked. */
+  custom?: GameAction;
   rationale: string;
   planNote: string;
   /** Guide passage ids the agent cited; only ones it was shown. */
@@ -157,20 +175,26 @@ export class FirstCandidatePolicy implements Policy {
 export function readChoice(
   request: DecisionRequest,
   raw: string,
-): { ok: true; value: Pick<Decision, "label" | "trade" | "rationale" | "planNote" | "citations"> } | { ok: false; error: string } {
+): { ok: true; value: Pick<Decision, "label" | "trade" | "custom" | "rationale" | "planNote" | "citations"> } | { ok: false; error: string } {
   const args = parseChoose(raw, request.menu.map((entry) => entry.label));
   if (!args.ok) return args;
-  const { candidate, trade, rationale, plan_note, citations } = args.value;
+  const { candidate, trade, action, rationale, plan_note, citations } = args.value;
   let offered: Decision["trade"];
   if (trade) {
     const checked = request.trade ? request.trade(trade) : { error: "You cannot offer a trade at this decision." };
     if ("error" in checked) return { ok: false, error: `That trade cannot be offered: ${checked.error}` };
     offered = checked;
   }
+  let custom: GameAction | undefined;
+  if (!offered && action !== undefined) {
+    const checked = checkCustom(request, action);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    custom = checked.action;
+  }
   return {
     ok: true,
     value: {
-      ...(offered ? { trade: offered } : { label: candidate }),
+      ...(offered ? { trade: offered } : custom ? { custom } : { label: candidate }),
       rationale,
       planNote: plan_note,
       citations,

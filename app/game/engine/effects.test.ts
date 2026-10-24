@@ -229,7 +229,7 @@ describe("faction abilities", () => {
     });
     expect(state.players[yssaril].actionCards).toHaveLength(2);
     const [prompt] = openPrompts(state);
-    expect(prompt).toMatchObject({ kind: "discardActionCards", player: yssaril, count: 1 });
+    expect(prompt).toMatchObject({ kind: "discardActionCards", player: yssaril, count: 1, reason: "scheming" });
   });
 });
 

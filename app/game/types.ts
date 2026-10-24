@@ -342,7 +342,8 @@ export type Prompt = { id: number; player: PlayerId; group: number } & (
     }
   | { kind: "scoreObjectives" }
   | { kind: "redistribute"; gained: number }
-  | { kind: "discardActionCards"; count: number }
+  /** Discards over the hand limit, or the Yssaril's one after Scheming's extra draw. */
+  | { kind: "discardActionCards"; count: number; reason?: "scheming" }
   | { kind: "returnSecret" }
   | { kind: "vote" }
   | { kind: "breakTie"; outcomes: string[] }

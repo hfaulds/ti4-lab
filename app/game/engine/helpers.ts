@@ -394,7 +394,7 @@ export function drawActionCards(state: GameState, id: PlayerId, count: number) {
     );
   }
   if (scheming && drawn > 0) {
-    ask(state, [{ kind: "discardActionCards", player: id, count: 1 }]);
+    ask(state, [{ kind: "discardActionCards", player: id, count: 1, reason: "scheming" }]);
     return;
   }
   const excess = player.actionCards.length - handLimit(state, id);

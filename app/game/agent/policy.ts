@@ -127,7 +127,7 @@ export const PLANNING_REQUEST = `# Plan before you move
 
 Before you choose your next move, write your plan for the rest of this round and the next. Revise your last plan in light of what has happened since; keep what still holds. Cover:
 - which public objective you will score at the end of this round (and, if you hold Imperial, whether you can score a second with its primary), and what you must keep ready to pay for it;
-- which secret objective you are working towards, and how;
+- which of your secret objectives your plan meets along the way, if any, and when;
 - where you will expand or attack, in what order, and with which ships and ground forces;
 - what you will build, and which other players' strategy cards are worth a strategy token this round;
 - your technology path: the technologies you are working towards, in the order you will research them. The strongest targets are carrying capacity (unit upgrades such as Carrier II), mobility (Gravity Drive, Light/Wave Deflector, unit upgrades that add move) and your best faction technologies (such as Hacan's Quantum Datahub Node). The technology-skip planets in your slice and within reach decide which colours come cheap, so set the path in your first round and keep it, changing it only when you gain or lose a skip planet. For the next step, say which prerequisites it still needs, which skips cover them, and when you will research it (Technology's primary or secondary, or a free research);

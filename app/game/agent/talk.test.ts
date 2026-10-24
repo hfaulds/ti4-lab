@@ -393,6 +393,47 @@ describe("debts in the agenda phase", () => {
   });
 });
 
+describe("selling the speaker token", () => {
+  /** A seller holding Politics unplayed, a buyer, and the buyer's offer of 2 trade goods to be made speaker. */
+  const setup = () => {
+    const state = structuredClone(advance(newGame(1), (s) => s.phase === "action"));
+    const [seller, buyer] = state.seating;
+    const politics = state.strategyCards.find((id) => strategyKind(id) === "politics")!;
+    for (const id of state.seating) state.players[id].strategyCards = state.players[id].strategyCards.filter((c) => c.id !== politics);
+    state.players[seller].strategyCards.push({ id: politics, exhausted: false } as never);
+    const talk = new TableTalk();
+    const deal = talk.propose(state, buyer, seller, "Make me speaker for 2 trade goods", {
+      speaker: { by: seller, to: buyer },
+      payment: { from: buyer, to: seller, amount: 2 },
+    });
+    return { state, talk, deal, seller, buyer };
+  };
+
+  test("a bot holding Politics sells it, names the buyer, and the payment then falls due", () => {
+    const { state, talk, deal, seller, buyer } = setup();
+    expect(talk.botAnswer(state, deal)).toEqual({ accept: true, reason: "" });
+    talk.accept(state, deal.id, seller);
+    expect(talk.speakerPromised(seller)).toBe(buyer);
+    expect(talk.owed(state, buyer, seller)).toBe(0);
+    talk.observe(state, seller, { type: "STRATEGIC_ACTION", payload: { card: "politics", speaker: buyer } });
+    expect(deal.speakerGiven).toBe(true);
+    expect(talk.owed(state, buyer, seller)).toBe(2);
+    expect(talk.events.at(-1)!.text).toMatch(/made P\d .* speaker under deal #\d+\./);
+  });
+
+  test("naming someone else breaks the deal, and bots do not buy the token", () => {
+    const { state, talk, deal, seller, buyer } = setup();
+    talk.accept(state, deal.id, seller);
+    talk.observe(state, seller, { type: "STRATEGIC_ACTION", payload: { card: "politics", speaker: seller } });
+    expect(deal).toMatchObject({ status: "broken", by: seller });
+    const ask = talk.propose(state, seller, buyer, "I'll pay you to name me", {
+      speaker: { by: buyer, to: seller },
+      payment: { from: seller, to: buyer, amount: 1 },
+    });
+    expect(talk.botAnswer(state, ask)).toMatchObject({ accept: false });
+  });
+});
+
 describe("chat policy talk", () => {
   test("offers the talk tools, and talking does not end the decision", async () => {
     const replies = [

@@ -166,7 +166,9 @@ export function upkeepMoment(state: GameState, seat: PlayerId): string[] {
     }
     case "discardActionCards":
       return [
-        `You hold ${player.actionCards.length} action cards, over your hand limit of ${handLimit(state, seat)}: discard ${prompt.count}.`,
+        prompt.reason === "scheming"
+          ? `Scheming: you drew one action card more than asked, and now discard ${prompt.count} of the ${player.actionCards.length} you hold.`
+          : `You hold ${player.actionCards.length} action cards, over your hand limit of ${handLimit(state, seat)}: discard ${prompt.count}.`,
       ];
     case "returnSecret":
       return [

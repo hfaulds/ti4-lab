@@ -22,6 +22,32 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-24: tokens do not come back, the speaker can be sold, and X-1 is for everyone
+
+- Version: bot version 12.
+- Failure: rule error and judgment, from the user's reading of a full
+  Haiku game (seed 1). Every agent followed Politics' secondary in round 1
+  believing "the token comes back in the status phase", then skipped
+  Technology's for want of a token. Yin, playing Politics, said "no other
+  speaker choice helps me", not seeing it could sell the token. The log
+  said Yssaril "discarded down to their hand limit" after Scheming's extra
+  draw, though it has none. Saar thought of X-1 for neighbours only. And,
+  from the user, agents chase secret objectives too early.
+- Change: the prompt says a spent token does not come back (the status
+  phase gives 2 whatever was spent); lesson L22 (the user's, active and
+  pinned): in round 1 Technology's and Warfare's secondaries outweigh
+  Politics'. Deals can sell the speaker token (`speaker` term, checked when
+  Politics is played; a bot holding Politics sells it and names the buyer,
+  and does not buy it); the prompt says so. Scheming's discard is logged
+  and described as Scheming. The prompt says Trade's free refresh, and so
+  X-1, can go to any player; bots offer it to every player they trust. The
+  Claude policy's propose_deal now passes note, note_from and speaker
+  (note terms were dropped before). Lesson L21 (the user's): secret
+  objectives are not urgent; the planning request no longer asks which
+  secret the agent is working towards.
+- Numbers: not measured; a first-candidate game (seed 2) has 0 fallbacks
+  and 0 broken deals of 25.
+
 ## 2026-10-23: why X-1 is the meta, and debts collected in the agenda phase
 
 - Version: routing changed (agenda-phase trades come before prompts).

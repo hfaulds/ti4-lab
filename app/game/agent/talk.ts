@@ -53,6 +53,11 @@ export type DealTerms = {
    * payment for it made in the same or a later one).
    */
   note?: { id: string; owner: PlayerId; from: PlayerId; to: PlayerId };
+  /**
+   * `by` names `to` speaker when it plays Politics' primary: the speaker
+   * token sold, with any payment due once it is done.
+   */
+  speaker?: { by: PlayerId; to: PlayerId };
 };
 
 export type DealStatus = "proposed" | "accepted" | "kept" | "broken" | "dropped";
@@ -74,6 +79,8 @@ export type Deal = {
   refreshValue?: number;
   /** The note named in the terms changed hands. */
   noteGiven?: boolean;
+  /** The speaker named in the terms was made speaker. */
+  speakerGiven?: boolean;
   /** Trade goods paid so far. */
   paid: number;
   /** The payer had a turn, or the payee did, as neighbours with something to pay. */
@@ -168,6 +175,8 @@ const label = (state: GameState, id: PlayerId) =>
 const goods = (n: number) => `${n} trade good${n === 1 ? "" : "s"}`;
 const open = (deal: Deal) => deal.status === "proposed" || deal.status === "accepted";
 const partner = (deal: Deal, id: PlayerId) => (deal.from === id ? deal.to : deal.from);
+const holdsUnplayed = (state: GameState, id: PlayerId, kind: string) =>
+  state.players[id].strategyCards.some((c) => !c.exhausted && strategyKind(c.id) === kind);
 const holdsTrade = (state: GameState, id: PlayerId) =>
   state.players[id].strategyCards.some((c) => !c.exhausted && strategyKind(c.id) === "trade");
 
@@ -224,6 +233,7 @@ export class TableTalk {
         const paid = Number(last(new RegExp(`towards deal #${d.id} \\(`))?.match(/\((\d+) of/)?.[1] ?? 0);
         const refreshed = before.some((t) => t.endsWith(`under deal #${d.id}.`));
         const noteGiven = before.some((t) => t.endsWith(`named in deal #${d.id}.`));
+        const speakerGiven = before.some((t) => t.endsWith(`speaker under deal #${d.id}.`));
         const closed = status === "kept" || status === "broken" || status === "dropped";
         return {
           ...d,
@@ -232,6 +242,7 @@ export class TableTalk {
           refreshed: refreshed || undefined,
           refreshValue: refreshed ? d.refreshValue : undefined,
           noteGiven: noteGiven || undefined,
+          speakerGiven: speakerGiven || undefined,
           by: closed && status === d.status ? d.by : undefined,
           reason: closed && status === d.status ? d.reason : undefined,
         };
@@ -317,12 +328,13 @@ export class TableTalk {
 
   /** An accepted deal with nothing left to do and no truce to hold is kept. */
   private checkDone(state: GameState, deal: Deal) {
-    const { refresh, payment, truce, note } = deal.terms;
+    const { refresh, payment, truce, note, speaker } = deal.terms;
     if (deal.status !== "accepted" || truce) return;
+    if (speaker && !deal.speakerGiven) return;
     if (refresh !== undefined && !deal.refreshed) return;
     if (note && !deal.noteGiven) return;
     if (payment && deal.paid < payment.amount) return;
-    if (refresh === undefined && !payment && !note) return;
+    if (refresh === undefined && !payment && !note && !speaker) return;
     this.close(state, deal, "kept");
   }
 
@@ -353,6 +365,21 @@ export class TableTalk {
             "for 1 trade good later (the X-1 deal of the current meta: X commodities traded for X-1)",
           { refresh: other, payment: { from: other, to: player, amount: 1 } },
         );
+      }
+    }
+
+    if (action.type === "STRATEGIC_ACTION" && action.payload.card === "politics") {
+      const named = action.payload.speaker;
+      for (const deal of this.deals) {
+        const speaker = deal.terms.speaker;
+        if (deal.status !== "accepted" || !speaker || speaker.by !== player || deal.speakerGiven) continue;
+        if (named === speaker.to) {
+          deal.speakerGiven = true;
+          this.say(state, `${label(state, player)} made ${label(state, speaker.to)} speaker under deal #${deal.id}.`);
+          this.checkDone(state, deal);
+        } else {
+          this.close(state, deal, "broken", player, `played Politics without making P${speaker.to} speaker`);
+        }
       }
     }
 
@@ -477,6 +504,8 @@ export class TableTalk {
       const { refresh, payment, note } = deal.terms;
       if (refresh !== undefined && !deal.refreshed) {
         this.close(state, deal, "broken", partner(deal, refresh), `P${refresh} was never let replenish for free`);
+      } else if (deal.terms.speaker && !deal.speakerGiven) {
+        this.close(state, deal, "broken", deal.terms.speaker.by, `P${deal.terms.speaker.to} was never made speaker`);
       } else if (note && !deal.noteGiven) {
         // Only a giver who still holds the note could have handed it over.
         const held = state.players[note.from]?.promissoryNotes.some((n) => n.id === note.id && n.owner === note.owner);
@@ -539,6 +568,7 @@ export class TableTalk {
       deal.status === "accepted" &&
       (deal.terms.refresh === undefined || !!deal.refreshed) &&
       (deal.terms.note === undefined || !!deal.noteGiven) &&
+      (deal.terms.speaker === undefined || !!deal.speakerGiven) &&
       (deal.terms.payment?.dueRound ?? 0) <= state.round
     );
   }
@@ -609,6 +639,11 @@ export class TableTalk {
     return owed <= this.reputationWorth(state, debtor) && this.trusted(creditor) ? owed : 0;
   }
 
+  /** Who `id` has promised to make speaker with Politics' primary, if anyone. */
+  speakerPromised(id: PlayerId): PlayerId | undefined {
+    return this.deals.find((d) => d.status === "accepted" && d.terms.speaker?.by === id && !d.speakerGiven)?.terms.speaker!.to;
+  }
+
   /** Players the Trade holder has promised a free refresh. */
   promisedRefreshes(holder: PlayerId): PlayerId[] {
     return this.deals.flatMap((d) =>
@@ -655,9 +690,14 @@ export class TableTalk {
    */
   botAnswer(state: GameState, deal: Deal): { accept: boolean; reason: string } {
     const me = deal.to;
-    const { refresh, payment, truce, note } = deal.terms;
+    const { refresh, payment, truce, note, speaker } = deal.terms;
     if (!this.trusted(deal.from)) return { accept: false, reason: `P${deal.from} has broken a deal` };
-    if (refresh === undefined && !payment && !truce && !note) {
+    // A bot sells the speaker token if it holds Politics unplayed; it does not buy it.
+    if (speaker?.to === me) return { accept: false, reason: "the bots do not pay to be speaker" };
+    if (speaker && !holdsUnplayed(state, me, "politics")) {
+      return { accept: false, reason: "it does not hold an unplayed Politics card" };
+    }
+    if (refresh === undefined && !payment && !truce && !note && !speaker) {
       return { accept: false, reason: "the bots only take deals with terms they can check" };
     }
     // Bots never propose note trades, so they would never hand one over.
@@ -772,8 +812,13 @@ export class TableTalk {
 
   private dealLine(state: GameState, deal: Deal, seat: PlayerId) {
     const other = partner(deal, seat);
-    const { refresh, payment, truce, note } = deal.terms;
+    const { refresh, payment, truce, note, speaker } = deal.terms;
     const parts: string[] = [];
+    if (speaker) {
+      parts.push(
+        `${speaker.by === seat ? `you make ${label(state, other)}` : `${label(state, other)} makes you`} speaker with Politics' primary${deal.speakerGiven ? " (done)" : ""}`,
+      );
+    }
     if (note) {
       parts.push(
         `${note.from === seat ? `you give ${label(state, other)}` : `${label(state, other)} gives you`} ${noteText(state, note)} in a trade${deal.noteGiven ? " (done)" : ""}`,
@@ -790,6 +835,7 @@ export class TableTalk {
         payment.dueRound !== undefined && payment.dueRound > state.round ? `due from round ${payment.dueRound}` : "",
         refresh !== undefined && !deal.refreshed ? "due once refreshed" : "",
         note && !deal.noteGiven ? "due once the note is handed over" : "",
+        speaker && !deal.speakerGiven ? "due once the speaker is named" : "",
       ].filter(Boolean);
       parts.push(`${who} ${goods(payment.amount)} in a trade (${[`${deal.paid} paid`, ...when].join(", ")})`);
     }
@@ -799,6 +845,8 @@ export class TableTalk {
         ? ""
         : payment?.from === seat && deal.paid < payment.amount
           ? ` Keeping it costs you ${goods(payment.amount - deal.paid)}${this.due(state, deal) ? ", due now" : ""}.`
+          : speaker?.by === seat && !deal.speakerGiven
+            ? " Keeping it costs you the speaker token: name them when you play Politics' primary."
           : note?.from === seat && !deal.noteGiven
             ? " Keeping it costs you the note, handed over in a trade."
           : refresh !== undefined && refresh !== seat && !deal.refreshed
@@ -844,6 +892,7 @@ export class TableTalk {
         }
         const terms: DealTerms = {
           ...(note ? { note } : {}),
+          ...(args.speaker ? { speaker: { by: role(args.speaker === "me" ? "them" : "me"), to: role(args.speaker) } } : {}),
           ...(args.refresh ? { refresh: role(args.refresh) } : {}),
           ...(args.payer && args.trade_goods
             ? {

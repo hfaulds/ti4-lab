@@ -108,7 +108,7 @@ import {
 } from "./payment";
 
 /** Bumped whenever the bot's behaviour changes, for replay attribution. */
-export const SCRIPTED_BOT_VERSION = 11;
+export const SCRIPTED_BOT_VERSION = 12;
 
 export type ScriptedMove = {
   player: PlayerId;
@@ -1729,10 +1729,14 @@ function primaryPayloads(
         .sort((a, b) => planetValue(state, id, b) - planetValue(state, id, a) || a.localeCompare(b));
       return [{ card: kind, ready: exhausted.slice(0, 2) }, { card: kind, ready: [] }];
     }
-    case "politics":
+    case "politics": {
+      // A speaker token sold in a deal goes to the buyer.
+      const sold = talk?.speakerPromised(id);
+      if (sold !== undefined) return [{ card: kind, speaker: sold }];
       return state.speaker !== id
         ? [{ card: kind, speaker: id }, { card: kind }]
         : [{ card: kind }];
+    }
     case "construction":
       return [
         ...structurePlacements(state, id).map((structures) => ({
@@ -1744,10 +1748,12 @@ function primaryPayloads(
     case "trade": {
       // Partners refreshed for free owe one back, as the deal that comes
       // with it says (see talk.ts); those who broke a deal are left out,
-      // and those promised a refresh are let in.
+      // and those promised a refresh are let in. The offer goes to every
+      // player, not only neighbours: one who is not a neighbour pays once
+      // they become neighbours, or in an agenda phase.
       const partners = [
         ...new Set([
-          ...tradePartners(state, id).filter((p) => talk?.trusted(p) ?? true),
+          ...state.seating.filter((p) => p !== id && !state.players[p].eliminated && (talk?.trusted(p) ?? true)),
           ...(talk?.promisedRefreshes(id) ?? []),
         ]),
       ];

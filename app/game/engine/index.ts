@@ -320,7 +320,7 @@ function perform(state: GameState, id: PlayerId, action: GameAction) {
         player.actionCards.splice(index, 1);
         state.decks.actionCards.discard.push(card);
       }
-      log(state, `${player.name} discarded down to their hand limit.`, {
+      log(state, prompt.reason === "scheming" ? `${player.name} discarded an action card for Scheming.` : `${player.name} discarded down to their hand limit.`, {
         player: id,
       });
       // Reverse Engineer

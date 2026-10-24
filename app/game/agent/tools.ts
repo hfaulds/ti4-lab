@@ -172,7 +172,8 @@ export const TALK_TOOLS: ToolSchema[] = [
       "for free when the other plays Trade; payer ('me' or 'them') and trade_goods, a payment made later " +
       "as the surplus of a trade; truce, neither activates a system in the other's slice or holding the " +
       "other's units or planets; note and note_from ('me' or 'them'), a promissory note that side hands the " +
-      "other in a trade (its own, unless named like 'Ceasefire P3'), with any payment due once it is handed over. " +
+      "other in a trade (its own, unless named like 'Ceasefire P3'), with any payment due once it is handed over; speaker ('me' or 'them'), who the other side " +
+      "names speaker when it plays Politics' primary (the speaker token sold), with any payment due once it is done. " +
       "due_round: the round from which the payment is due (default now). " +
       "until_round: the last round to keep it in (default next round).",
     parameters: {
@@ -186,6 +187,7 @@ export const TALK_TOOLS: ToolSchema[] = [
         truce: { type: "boolean" },
         note: { type: "string" },
         note_from: { type: "string", enum: ["me", "them"] },
+        speaker: { type: "string", enum: ["me", "them"] },
         due_round: { type: "integer" },
         until_round: { type: "integer" },
       },
@@ -229,6 +231,8 @@ export type ProposeDealArgs = {
   /** A promissory note's name, handed over by `note_from`. */
   note?: string;
   note_from?: "me" | "them";
+  /** Who the other side names speaker with Politics' primary. */
+  speaker?: "me" | "them";
   due_round?: number;
   until_round?: number;
 };
@@ -349,7 +353,8 @@ export function parsePostMessage(raw: string): Parsed<{ text: string; to?: Playe
 export function parseProposeDeal(raw: string): Parsed<ProposeDealArgs> {
   const parsed = parseObject(raw);
   if (!parsed.ok) return parsed;
-  const { to, text, refresh, payer, trade_goods, truce, note, note_from, due_round, until_round } = parsed.value;
+  const { to, text, refresh, payer, trade_goods, truce, note, note_from, speaker, due_round, until_round } = parsed.value;
+  if (speaker !== undefined && !role(speaker)) return { ok: false, error: "speaker must be 'me' or 'them'." };
   if ((isString(note) ? 1 : 0) + (role(note_from) ? 1 : 0) === 1) {
     return { ok: false, error: "note and note_from ('me' or 'them') go together." };
   }
@@ -376,6 +381,7 @@ export function parseProposeDeal(raw: string): Parsed<ProposeDealArgs> {
     value: {
       to: player,
       text: text.trim(),
+      ...(role(speaker) ? { speaker: role(speaker) } : {}),
       ...(role(refresh) ? { refresh: role(refresh) } : {}),
       ...(role(payer) ? { payer: role(payer), trade_goods: amount } : {}),
       ...(truce === true ? { truce: true } : {}),

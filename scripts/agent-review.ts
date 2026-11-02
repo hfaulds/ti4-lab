@@ -6,6 +6,7 @@
  *                                   [--only <id,id>] [--limit 10] [--again]
  *   tsx scripts/agent-review.ts show <batch dir> [<id>]
  *   tsx scripts/agent-review.ts accept <batch dir> <id> [--no-case] [--no-lesson] [--case-id <id>]
+ *                                     [--tags trades,deals]
  *
  * `run` reads every replay log in the directory (games/batch-*, from
  * scripts/agent-batch.ts), finds what is worth a look there (choices that
@@ -235,6 +236,7 @@ if (command === "run") {
       ...(v.case!.avoid?.length ? { avoid: v.case!.avoid } : {}),
       ...(rationaleNot.length ? { rationaleNot } : {}),
       ...(lessonId ? { lesson: lessonId } : {}),
+      ...(option("tags", "") ? { tags: option("tags", "").split(",").map((t) => t.trim()).filter(Boolean) } : {}),
     };
     // The logged choice should fail the case, or the case tests nothing.
     const rebuilt = rebuildDecision(log, move, seat);

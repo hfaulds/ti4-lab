@@ -9,7 +9,7 @@
  * offering claude.ai login in products built on the SDK, so anything shared
  * should use an API key.
  */
-import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, query, SDKUserMessage, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { SYSTEM_PROMPT } from "./rules";
 import {
@@ -72,14 +72,59 @@ const TRADE_ARG = z.object({ to: z.string(), give: TRADE_SIDE, receive: TRADE_SI
     "(candidate is then ignored). to: a player label like P2. give: what you hand over; receive: what you ask for.",
 );
 
+/** Choose's arguments. */
+const CHOOSE_ARGS = {
+  candidate: z.string().optional(),
+  rationale: z.string(),
+  plan_note: z.string(),
+  citations: z.array(z.string()).optional(),
+  trade: TRADE_ARG.optional(),
+  action: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
+};
+type ChooseArgs = z.infer<z.ZodObject<typeof CHOOSE_ARGS>>;
+
 /** A tool as the SDK's in-process server takes it, whatever its arguments. */
 type GameTool = NonNullable<Parameters<typeof createSdkMcpServer>[0]["tools"]>[number];
+
+type CacheTtl = "1h" | "5m";
+/** A prompt, or a game block and the turn after it, cached apart. */
+type Prompt = string | { game: string; turn: string };
+
+/**
+ * The prompt as one user message whose game block, the same for every
+ * call a seat makes in a game, ends at its own cache breakpoint. Joined to
+ * the turn, it would be written to the cache with each new turn and never read.
+ */
+async function* promptMessage(prompt: { game: string; turn: string }, ttl: CacheTtl | undefined): AsyncGenerator<SDKUserMessage> {
+  const content = prompt.game.trim()
+    ? [
+        { type: "text" as const, text: prompt.game, ...(ttl ? { cache_control: { type: "ephemeral" as const, ttl } } : {}) },
+        { type: "text" as const, text: prompt.turn },
+      ]
+    : [{ type: "text" as const, text: prompt.turn }];
+  yield { type: "user", message: { role: "user", content }, parent_tool_use_id: null, session_id: "" };
+}
+
+/** Choose, as both calls offer it; what it does is the caller's. */
+function chooseTool(handle: (args: ChooseArgs) => string): GameTool {
+  return tool("choose", describe("choose"), CHOOSE_ARGS, async (args) => text(handle(args)));
+}
+
+/** The token counts the API reports for one request. */
+type RequestUsage = {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+};
 
 /** What one call to Claude did: its usage, final text, any error, and its session when kept. */
 type Run = { usage: Usage; result: string; error?: string; session?: string };
 
 export class ClaudePolicy implements Policy {
   readonly name: string;
+  /** The game block's cache breakpoint TTL; undefined once the API refuses both. */
+  private cacheTtl: CacheTtl | undefined = "1h";
 
   constructor(private readonly options: ClaudePolicyOptions) {
     this.name = `claude:${options.model}${options.continuePlan ? "+plan-session" : ""}`;
@@ -94,39 +139,27 @@ export class ClaudePolicy implements Policy {
     const tools = [
       ...this.lookupTools(request, steps, shown, "Call choose now."),
       ...this.talkTools(request, steps),
-      tool(
-        "choose",
-        describe("choose"),
-        {
-          candidate: z.string().optional(),
-          rationale: z.string(),
-          plan_note: z.string(),
-          citations: z.array(z.string()).optional(),
-          trade: TRADE_ARG.optional(),
-          action: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
-        },
-        async (args) => {
-          const record = (result: string) => {
-            steps.push({ tool: "choose", arguments: JSON.stringify(args), result });
-            return text(result);
-          };
-          if (chosen) return record("Only one choice per decision.");
-          const parsed = readChoice(request, JSON.stringify(args));
-          if (!parsed.ok) return record(`Error: ${parsed.error}`);
-          chosen = {
-            ...parsed.value,
-            citations: parsed.value.citations.filter((id) => shown.has(id)),
-            steps,
-            usage,
-          };
-          return record("Move recorded. The decision is over; reply with nothing more.");
-        },
-      ),
+      chooseTool((args) => {
+        const record = (result: string) => {
+          steps.push({ tool: "choose", arguments: JSON.stringify(args), result });
+          return result;
+        };
+        if (chosen) return record("Only one choice per decision.");
+        const parsed = readChoice(request, JSON.stringify(args));
+        if (!parsed.ok) return record(`Error: ${parsed.error}`);
+        chosen = {
+          ...parsed.value,
+          citations: parsed.value.citations.filter((id) => shown.has(id)),
+          steps,
+          usage,
+        };
+        return record("Move recorded. The decision is over; reply with nothing more.");
+      }),
     ];
 
     // Resuming the planning conversation, the position and plan are already
     // in it; otherwise the game block leads the prompt so it caches across decisions.
-    const prompt = request.planSession
+    const prompt: Prompt = request.planSession
       ? [
           "Your plan is written. Now choose your move from the candidates, following the plan unless something on the board makes it wrong now.",
           "",
@@ -136,16 +169,22 @@ export class ClaudePolicy implements Policy {
           this.toolNames(tools),
           `End the decision by calling ${toolName("choose")} once.`,
         ].join("\n")
-      : [
-          request.game,
-          "",
-          turnMessage(request),
-          "",
-          this.toolNames(tools),
-          `End the decision by calling ${toolName("choose")} once.`,
-        ].join("\n");
+      : {
+          game: request.game,
+          turn: [
+            turnMessage(request),
+            "",
+            this.toolNames(tools),
+            `End the decision by calling ${toolName("choose")} once.`,
+          ].join("\n"),
+        };
 
-    const run = await this.run(prompt, tools, () => chosen !== undefined, { resume: request.planSession });
+    // Once a move is recorded the decision is over: stop before Claude is
+    // asked again only to reply to choose's result.
+    const run = await this.run(prompt, tools, () => chosen !== undefined, {
+      resume: request.planSession,
+      stopAfter: "choose",
+    });
     Object.assign(usage, run.usage);
     if (chosen) return chosen;
     return {
@@ -161,19 +200,24 @@ export class ClaudePolicy implements Policy {
   async plan(request: DecisionRequest): Promise<Plan> {
     const steps: ToolStep[] = [];
     const shown = new Set<string>([...(request.briefing?.ids ?? []), ...(request.pinnedLessons ?? [])]);
-    const tools = [
+    const usable = [
       ...this.lookupTools(request, steps, shown, "Write your plan now."),
       ...this.talkTools(request, steps),
     ];
-    const prompt = [
-      request.game,
-      "",
-      turnMessage(request),
-      "",
-      PLANNING_REQUEST,
-      "",
-      this.toolNames(tools),
-    ].join("\n");
+    // Choose is offered but refused: the same tools as the decision keep
+    // the system prompt, tools and game block one cached prefix for both.
+    const tools = [
+      ...usable,
+      chooseTool((args) => {
+        const result = "Not yet: this step is for planning. Write your plan as your reply; you choose your move next.";
+        steps.push({ tool: "choose", arguments: JSON.stringify(args), result });
+        return result;
+      }),
+    ];
+    const prompt: Prompt = {
+      game: request.game,
+      turn: [turnMessage(request), "", PLANNING_REQUEST, "", this.toolNames(usable)].join("\n"),
+    };
     const run = await this.run(prompt, tools, () => false, { keep: this.options.continuePlan });
     if (!run.result.trim()) {
       return { text: "", citations: [], steps, usage: run.usage, error: run.error ?? "No plan was written." };
@@ -275,12 +319,30 @@ export class ClaudePolicy implements Policy {
     );
   }
 
-  /** One Claude call with only the given tools, stopped by the timeout. */
+  /**
+   * One Claude call with only the given tools. A game block gets its own
+   * cache breakpoint, with the TTL Claude Code uses for its own (1 hour on
+   * a subscription); should the API refuse it, a shorter one, then none.
+   */
   private async run(
-    prompt: string,
+    prompt: Prompt,
     tools: GameTool[],
     done: () => boolean,
-    session: { keep?: boolean; resume?: string } = {},
+    session: { keep?: boolean; resume?: string; stopAfter?: string } = {},
+  ): Promise<Run> {
+    for (;;) {
+      const run = await this.runOnce(prompt, tools, done, session);
+      if (typeof prompt === "string" || !this.cacheTtl || !/cache_control/.test(run.error ?? "")) return run;
+      this.cacheTtl = this.cacheTtl === "1h" ? "5m" : undefined;
+    }
+  }
+
+  /** One Claude call with only the given tools, stopped by the timeout. */
+  private async runOnce(
+    prompt: Prompt,
+    tools: GameTool[],
+    done: () => boolean,
+    session: { keep?: boolean; resume?: string; stopAfter?: string } = {},
   ): Promise<Run> {
     const usage = noUsage();
     const maxLookups = this.options.maxLookups ?? MAX_LOOKUPS;
@@ -294,9 +356,10 @@ export class ClaudePolicy implements Policy {
     let result = "";
     let error: string | undefined;
     let sessionId: string | undefined;
+    const requests = new Map<string, RequestUsage>();
     try {
       for await (const message of query({
-        prompt,
+        prompt: typeof prompt === "string" ? prompt : promptMessage(prompt, this.cacheTtl),
         options: {
           model: this.options.model,
           systemPrompt: SYSTEM_PROMPT,
@@ -312,6 +375,19 @@ export class ClaudePolicy implements Policy {
           persistSession: !!session.keep,
           ...(session.resume ? { resume: session.resume } : {}),
           maxTurns: this.options.maxTurns ?? maxLookups + 3,
+          ...(session.stopAfter
+            ? {
+                hooks: {
+                  PostToolUse: [
+                    {
+                      matcher: toolName(session.stopAfter),
+                      // Only a call that did its job ends the run; an error goes back to Claude.
+                      hooks: [async () => (done() ? { continue: false, stopReason: "Done." } : {})],
+                    },
+                  ],
+                },
+              }
+            : {}),
           abortController: abort,
           env: {
             ...process.env,
@@ -321,13 +397,28 @@ export class ClaudePolicy implements Policy {
         },
       })) {
         sessionId ??= message.session_id;
-        if (message.type !== "result") continue;
-        for (const model of Object.values(message.modelUsage)) {
-          usage.inputTokens += model.inputTokens + model.cacheReadInputTokens + model.cacheCreationInputTokens;
-          usage.cachedInputTokens += model.cacheReadInputTokens;
-          usage.outputTokens += model.outputTokens;
+        if (message.type === "assistant") {
+          // One message per request; it may arrive in several parts.
+          requests.set(message.message.id, message.message.usage);
+          continue;
         }
-        usage.requests += message.num_turns;
+        if (message.type !== "result") continue;
+        // Input as each request reported it: the result's modelUsage counts
+        // cache writes as fresh input as well, about doubling a cold prompt.
+        for (const u of requests.values()) {
+          const read = u.cache_read_input_tokens ?? 0;
+          usage.inputTokens += u.input_tokens + read + (u.cache_creation_input_tokens ?? 0);
+          usage.cachedInputTokens += read;
+        }
+        for (const model of Object.values(message.modelUsage)) usage.outputTokens += model.outputTokens;
+        // num_turns counts a tool result as a turn even when no request follows it.
+        usage.requests += requests.size || message.num_turns;
+        if (process.env.TI4_USAGE_DEBUG) {
+          const rows = [...requests.values()].map(
+            (u) => `fresh ${u.input_tokens} read ${u.cache_read_input_tokens ?? 0} write ${u.cache_creation_input_tokens ?? 0}`,
+          );
+          console.error(`[usage] ${session.stopAfter ? "decide" : "plan"}: ${rows.join(" | ")}; out ${usage.outputTokens}`);
+        }
         usage.costUsd = (usage.costUsd ?? 0) + message.total_cost_usd;
         if (message.subtype === "success") result = message.result;
         else if (!done()) error = `Claude stopped: ${message.subtype}.`;

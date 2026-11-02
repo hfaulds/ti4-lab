@@ -44,7 +44,19 @@ export type EvalCase = {
   rationaleNot?: string[];
   /** The lesson this case relates to, by id, when there is one. */
   lesson?: string;
+  /** What the case is about (trades, tokens, objectives...), to run a change's cases alone. */
+  tags?: string[];
 };
+
+/**
+ * Whether a case is picked by `--tag`: any of the given tags among its
+ * own tags, its checks or its lesson. With no tags, every case is.
+ */
+export function hasTag(c: EvalCase, tags: string[]) {
+  if (tags.length === 0) return true;
+  const own = new Set([...(c.tags ?? []), ...c.checks, ...(c.lesson ? [c.lesson] : [])].map((t) => t.toLowerCase()));
+  return tags.some((t) => own.has(t.toLowerCase()));
+}
 
 /** Reads a replay log, gzipped or not. */
 export function readLog(path: string): ReplayLog {

@@ -16,11 +16,12 @@ import { gunzipSync } from "node:zlib";
 import { PlayerId } from "~/types";
 import { GameState } from "../types";
 import { applyAction } from "../engine/index";
+import { openPrompts } from "../engine/helpers";
 import { TableTalk } from "./talk";
 import { CheckId, checksById, Finding, runChecks } from "./checks";
 import { describeGame, describeTurn } from "./describe";
 import { agentToMove, buildMenu, Candidate, DecisionRecord, ReplayLog, untilAnswered } from "./harness";
-import { Decision, DecisionRequest, noUsage, Policy, Usage } from "./policy";
+import { Decision, DecisionRequest, noUsage, Plan, Policy, Usage } from "./policy";
 import { addUsage, reviewChoice, ReviewRecord } from "./review";
 import { lookup } from "./tools";
 import { formatPinnedLessons } from "./guides";
@@ -187,6 +188,10 @@ export type EvalRun = {
   grade?: Grade;
   review?: ReviewRecord;
   usage: Usage;
+  /** Lookups and searches made, planning included. */
+  lookups: number;
+  /** Whether the agent planned before deciding (see runCase's plan option). */
+  planned: boolean;
   error?: string;
 };
 
@@ -205,11 +210,32 @@ export type EvalResult = {
  * With `review`, the answer graded is the one after the review step, so
  * the eval measures play as it is with the checks warning the agent.
  */
+/** Tool calls that look something up, for counting what a decision cost to make. */
+const LOOKUP_TOOLS = new Set(["lookup", "search_guides", "search_lessons"]);
+/** Shorter planning replies are not plans (as in the harness). */
+const MIN_PLAN_LENGTH = 200;
+
+/** The start of a seat's own turn, where the agent plans in play. */
+const ownTurn = (state: GameState) =>
+  openPrompts(state).length === 0 &&
+  state.transactions.length === 0 &&
+  (state.phase === "strategy" || (state.phase === "action" && !state.tactical));
+
 export async function runCase(
   evalCase: EvalCase,
   log: ReplayLog,
   policy: Policy,
-  options: { repeat?: number; review?: boolean; lessons?: Lesson[]; onWait?: (ms: number, why: string) => void } = {},
+  options: {
+    repeat?: number;
+    review?: boolean;
+    lessons?: Lesson[];
+    onWait?: (ms: number, why: string) => void;
+    /**
+     * Plan before deciding, as in play at the start of an own turn (the
+     * strategy pick or an action-phase turn), in place of the logged plan.
+     */
+    plan?: boolean;
+  } = {},
 ): Promise<EvalResult> {
   const rebuilt = rebuildDecision(log, evalCase.move, evalCase.seat, options.lessons);
   const usage = noUsage();
@@ -227,8 +253,20 @@ export async function runCase(
     let decision: Decision | undefined;
     let review: ReviewRecord | undefined;
     let error: string | undefined;
+    let planning: Plan | undefined;
     try {
-      decision = await ask(rebuilt.request, rebuilt.menu);
+      let request = rebuilt.request;
+      if (options.plan && policy.plan && ownTurn(rebuilt.state)) {
+        planning = (
+          await untilAnswered(() => policy.plan!(request), (plan) => plan.text.length >= MIN_PLAN_LENGTH, {
+            onWait: options.onWait,
+          })
+        ).answer;
+        if (planning?.text) {
+          request = { ...request, planNote: planning.text, briefing: undefined, planSession: planning.session };
+        }
+      }
+      decision = await ask(request, rebuilt.menu);
       if (options.review && decision.label) {
         const reviewed = await reviewChoice(
           rebuilt.state,
@@ -236,7 +274,7 @@ export async function runCase(
           rebuilt.menu,
           rebuilt.request,
           decision,
-          (again) => ask(again, rebuilt.menu),
+          (again) => ask({ ...again, planSession: undefined }, rebuilt.menu),
           rebuilt.talk,
         );
         decision = reviewed.decision;
@@ -252,9 +290,12 @@ export async function runCase(
       rationale: decision?.rationale ?? "",
       grade: chosen && grade(evalCase, rebuilt, chosen, decision?.rationale),
       review,
-      usage: decision?.usage ?? noUsage(),
+      usage: { ...(decision?.usage ?? noUsage()) },
+      lookups: [...(planning?.steps ?? []), ...(decision?.steps ?? [])].filter((s) => LOOKUP_TOOLS.has(s.tool)).length,
+      planned: !!planning?.text,
       error: error ?? decision?.error ?? (chosen ? undefined : "No choice from the menu."),
     };
+    if (planning) addUsage(run.usage, planning.usage);
     addUsage(usage, run.usage);
     runs.push(run);
   }

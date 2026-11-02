@@ -895,8 +895,10 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           custom,
         };
         // The agent plans before each of its own turns, then moves.
+        // Not when answering a trade offered to it: that is not a turn of its own.
         const ownTurn =
           openPrompts(state).length === 0 &&
+          state.transactions.length === 0 &&
           (state.phase === "strategy" || (state.phase === "action" && !state.tactical));
         if (options.planning && policy.plan && ownTurn) {
           const planned = await untilAnswered(
@@ -914,6 +916,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           if (planning?.text) {
             planNotes.set(seat, planning.text);
             request.planNote = planning.text;
+            request.planSession = planning.session;
             // The planner had the briefing; the plan carries what mattered.
             request.briefing = undefined;
           }
@@ -934,7 +937,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           const reviewed = await reviewChoice(state, seat, menu, request, decision, async (again) =>
             (
               await untilAnswered(
-                () => policy.decide({ ...again, custom: undefined }),
+                () => policy.decide({ ...again, custom: undefined, planSession: undefined }),
                 (answer) => !!answer.trade || menu.some((c) => c.label === answer.label),
                 persist,
               )

@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { GameState, Prompt } from "../types";
 import { objectivesById, strategyCardsById } from "../data";
 import { totalUnits } from "../engine/helpers";
+import { neighborsOf } from "../engine/board";
 import { objectiveStatus } from "../engine/objectives";
 import { play, testGame } from "../engine/testing";
 import { activationCosts, describeGame, describeTurn } from "./describe";
@@ -163,6 +164,39 @@ describe("building", () => {
 });
 
 describe("planning", () => {
+  test("does not happen before answering a trade, which is not a turn of the agent's own", async () => {
+    // A bot's turn, with a neighbour to trade with; it offers that neighbour an even swap.
+    let state = newGame(3);
+    for (let i = 0; i < 3000; i++) {
+      const p = state.activePlayer;
+      const ready = state.phase === "action" && state.prompts.length === 0 && state.transactions.length === 0 &&
+        !state.tactical && state.actionsThisTurn === 0 && p !== undefined && neighborsOf(state, p).length > 0;
+      if (ready) break;
+      const move = scriptedMove(state)!;
+      state = play(state, move.player, move.action);
+    }
+    const from = state.activePlayer!;
+    const to = neighborsOf(state, from)[0];
+    state = structuredClone(state);
+    state.players[from].commodities = 2;
+    state.players[to].commodities = 2;
+    state = play(state, from, { type: "PROPOSE_TRANSACTION", to, give: { commodities: 2 }, receive: { commodities: 2 } });
+    let plans = 0;
+    const answerer: Policy = {
+      name: "answerer",
+      async plan() {
+        plans++;
+        return { text: "x".repeat(300), citations: [], steps: [], usage: noUsage() };
+      },
+      async decide(req) {
+        return { label: req.menu[0].label, rationale: "First.", planNote: "", citations: [], steps: [], usage: noUsage() };
+      },
+    };
+    const log = await playAgentGame({ state, agentSeats: [to], policy: answerer, planning: true, until: (s) => s.transactions.length === 0 });
+    expect(log.decisions[0].menu.map((m) => m.text.split(" ")[0])).toEqual(expect.arrayContaining(["Accept", "Decline"]));
+    expect(plans).toBe(0);
+  });
+
   test("happens before each of the agent's own turns, and its plan is the note", async () => {
     const planned: string[] = [];
     let plans = 0;
@@ -190,8 +224,9 @@ describe("planning", () => {
     expect(plans).toBeGreaterThan(3);
     // Every note in force is a real plan, never the non-answer.
     expect(log.decisions.every((d) => !d.planNote.startsWith("See the plan above"))).toBe(true);
-    // Secondaries and builds are not own turns, so they are not planned.
+    // Secondaries, builds and answers to trades are not own turns, so they are not planned.
     expect(planned.every((text) => !text.startsWith("Use the secondary") && !text.startsWith("Build"))).toBe(true);
+
     for (const decision of own.filter((d) => d.steps.some((s) => s.tool === "plan"))) {
       expect(decision.planNote).toMatch(/^Plan \d+: /);
     }

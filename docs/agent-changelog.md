@@ -22,6 +22,25 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-10-24: no planning before trade answers; one conversation measured and not kept
+
+- Version: harness and evals change; ClaudePolicy gains `continuePlan`, off.
+- Failure: routing. The agent planned before answering every trade
+  offered to it, as if it were its own turn: in `games/batch-haiku-r4-v3`
+  all 90 trade answers made a planning call (9% of the batch's input
+  tokens), and each replaced the seat's plan with one written to answer a
+  trade.
+- Change: answering a trade is no longer an own turn, in play or in evals.
+  Evals can plan before deciding (`--plan`), as in play; `--plan-session`
+  has the decision resume the planning conversation (ClaudePolicy
+  `continuePlan`), to measure that against two separate calls.
+- Numbers: 14 cases x 3, Haiku, with review and planning. Two calls 24/42
+  (57%), 83k input and 5.2k output tokens a run, $0.32. One conversation
+  16/42 (38%), 108k and 8.6k, $0.37. Most of the gap was the three
+  commodity-swap answers (9/9 against 2/9), which planned only because of
+  the bug above; without them, 15/33 against 14/33. Kept as two calls.
+  Neither condition made a single lookup.
+
 ## 2026-10-24: tokens do not come back, the speaker can be sold, and X-1 is for everyone
 
 - Version: bot version 12.

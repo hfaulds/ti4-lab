@@ -37,6 +37,12 @@ export type ClaudePolicyOptions = {
   maxLookups?: number;
   /** How long one call may take before it is abandoned; by default, no limit. */
   timeoutMs?: number;
+  /**
+   * Plan and decide as one conversation: the decision resumes the planning
+   * session, so it sees the planner's lookups and reasoning, not only the
+   * plan's text. Off by default, where each call starts fresh.
+   */
+  continuePlan?: boolean;
 };
 
 const SERVER = "game";
@@ -69,14 +75,14 @@ const TRADE_ARG = z.object({ to: z.string(), give: TRADE_SIDE, receive: TRADE_SI
 /** A tool as the SDK's in-process server takes it, whatever its arguments. */
 type GameTool = NonNullable<Parameters<typeof createSdkMcpServer>[0]["tools"]>[number];
 
-/** What one call to Claude did: its usage, final text and any error. */
-type Run = { usage: Usage; result: string; error?: string };
+/** What one call to Claude did: its usage, final text, any error, and its session when kept. */
+type Run = { usage: Usage; result: string; error?: string; session?: string };
 
 export class ClaudePolicy implements Policy {
   readonly name: string;
 
   constructor(private readonly options: ClaudePolicyOptions) {
-    this.name = `claude:${options.model}`;
+    this.name = `claude:${options.model}${options.continuePlan ? "+plan-session" : ""}`;
   }
 
   async decide(request: DecisionRequest): Promise<Decision> {
@@ -118,17 +124,28 @@ export class ClaudePolicy implements Policy {
       ),
     ];
 
-    // The game block leads the prompt so it caches across decisions.
-    const prompt = [
-      request.game,
-      "",
-      turnMessage(request),
-      "",
-      this.toolNames(tools),
-      `End the decision by calling ${toolName("choose")} once.`,
-    ].join("\n");
+    // Resuming the planning conversation, the position and plan are already
+    // in it; otherwise the game block leads the prompt so it caches across decisions.
+    const prompt = request.planSession
+      ? [
+          "Your plan is written. Now choose your move from the candidates, following the plan unless something on the board makes it wrong now.",
+          "",
+          "## Candidates",
+          ...request.menu.map((entry) => `${entry.label}. ${entry.text}`),
+          "",
+          this.toolNames(tools),
+          `End the decision by calling ${toolName("choose")} once.`,
+        ].join("\n")
+      : [
+          request.game,
+          "",
+          turnMessage(request),
+          "",
+          this.toolNames(tools),
+          `End the decision by calling ${toolName("choose")} once.`,
+        ].join("\n");
 
-    const run = await this.run(prompt, tools, () => chosen !== undefined);
+    const run = await this.run(prompt, tools, () => chosen !== undefined, { resume: request.planSession });
     Object.assign(usage, run.usage);
     if (chosen) return chosen;
     return {
@@ -157,11 +174,11 @@ export class ClaudePolicy implements Policy {
       "",
       this.toolNames(tools),
     ].join("\n");
-    const run = await this.run(prompt, tools, () => false);
+    const run = await this.run(prompt, tools, () => false, { keep: this.options.continuePlan });
     if (!run.result.trim()) {
       return { text: "", citations: [], steps, usage: run.usage, error: run.error ?? "No plan was written." };
     }
-    return { ...planFrom(run.result, shown), steps, usage: run.usage };
+    return { ...planFrom(run.result, shown), steps, usage: run.usage, ...(run.session ? { session: run.session } : {}) };
   }
 
   /** The lookup and search tools, recording their calls and the passages shown. */
@@ -259,7 +276,12 @@ export class ClaudePolicy implements Policy {
   }
 
   /** One Claude call with only the given tools, stopped by the timeout. */
-  private async run(prompt: string, tools: GameTool[], done: () => boolean): Promise<Run> {
+  private async run(
+    prompt: string,
+    tools: GameTool[],
+    done: () => boolean,
+    session: { keep?: boolean; resume?: string } = {},
+  ): Promise<Run> {
     const usage = noUsage();
     const maxLookups = this.options.maxLookups ?? MAX_LOOKUPS;
     const offered = tools.map((t) => toolName(t.name));
@@ -271,6 +293,7 @@ export class ClaudePolicy implements Policy {
         : setTimeout(() => abort.abort(), this.options.timeoutMs);
     let result = "";
     let error: string | undefined;
+    let sessionId: string | undefined;
     try {
       for await (const message of query({
         prompt,
@@ -285,7 +308,9 @@ export class ClaudePolicy implements Policy {
           // No local settings, memory files, skills or claude.ai connectors.
           settingSources: [],
           strictMcpConfig: true,
-          persistSession: false,
+          // Kept only for a plan its decision resumes.
+          persistSession: !!session.keep,
+          ...(session.resume ? { resume: session.resume } : {}),
           maxTurns: this.options.maxTurns ?? maxLookups + 3,
           abortController: abort,
           env: {
@@ -295,6 +320,7 @@ export class ClaudePolicy implements Policy {
           },
         },
       })) {
+        sessionId ??= message.session_id;
         if (message.type !== "result") continue;
         for (const model of Object.values(message.modelUsage)) {
           usage.inputTokens += model.inputTokens + model.cacheReadInputTokens + model.cacheCreationInputTokens;
@@ -311,6 +337,6 @@ export class ClaudePolicy implements Policy {
     } finally {
       clearTimeout(timer);
     }
-    return { usage, result, error };
+    return { usage, result, error, ...(session.keep && sessionId ? { session: sessionId } : {}) };
   }
 }

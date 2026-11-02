@@ -5,12 +5,17 @@
  *
  *   tsx scripts/eval.ts [--policy first|deepseek|claude] [--model deepseek-flash|haiku]
  *                       [--repeat 3] [--case <id>] [--review] [--cases evals/cases.json] [--no-lessons]
+ *                       [--plan [--plan-session]]
  *
  * --repeat asks each decision that many times, for a pass rate.
  * --review grades the choice after the review step, as in play: a choice
  * that trips a check is asked again with the warnings.
  * The pinned lessons in knowledge/lessons.jsonl are shown in the game block,
  * as in play; --no-lessons leaves them out, to measure what they do.
+ * --plan has the agent plan before deciding at the start of its own turn,
+ * as in play, rather than reuse the logged plan; --plan-session (Claude)
+ * makes the decision resume the planning conversation instead of starting
+ * afresh. The summary gives lookups and tokens a run, to compare them.
  * The deepseek policy reads DEEPSEEK_API_KEY from the environment or .env;
  * --policy claude plays through the Claude Agent SDK as agent-play does.
  * The first-candidate policy is free, and shows how the scripted bot fares.
@@ -82,7 +87,7 @@ let policy: Policy;
 if (policyName === "first") {
   policy = new FirstCandidatePolicy();
 } else if (policyName === "claude") {
-  policy = new ClaudePolicy({ model });
+  policy = new ClaudePolicy({ model, continuePlan: flag("plan-session") });
 } else {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
@@ -109,7 +114,7 @@ console.log(
 const results: EvalResult[] = [];
 const usage = noUsage();
 for (const evalCase of chosen) {
-  const result = await runCase(evalCase, logFor(evalCase), policy, { repeat, review: flag("review"),
+  const result = await runCase(evalCase, logFor(evalCase), policy, { repeat, review: flag("review"), plan: flag("plan"),
     lessons,
     onWait: (ms, why) => console.log(`   waiting ${Math.round(ms / 1000)}s to ask again (${why.slice(0, 120)})`),
   });
@@ -142,4 +147,13 @@ console.log(
   `\n${passes}/${runs} runs pass (${runs ? Math.round((passes / runs) * 100) : 0}%); ` +
     `${results.filter((r) => r.passes === r.runs.length).length}/${results.length} cases pass every run. ` +
     `Tokens: ${usage.inputTokens} in (${usage.cachedInputTokens} cached), ${usage.outputTokens} out; about $${cost.toFixed(3)}.`,
+);
+const all = results.flatMap((r) => r.runs);
+const planned = all.filter((r) => r.planned);
+const mean = (list: typeof all, f: (r: (typeof all)[number]) => number) =>
+  list.length ? Math.round(list.reduce((n, r) => n + f(r), 0) / list.length) : 0;
+console.log(
+  `Per run: ${mean(all, (r) => r.lookups)} lookups, ${mean(all, (r) => r.usage.inputTokens)} input tokens ` +
+    `(${mean(all, (r) => r.usage.cachedInputTokens)} cached), ${mean(all, (r) => r.usage.outputTokens)} output. ` +
+    `Planned in ${planned.length} runs (${planned.filter((r) => r.grade?.pass).length} passed).`,
 );

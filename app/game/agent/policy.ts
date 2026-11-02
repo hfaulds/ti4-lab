@@ -46,6 +46,8 @@ export type DecisionRequest = {
   briefing?: { text: string; ids: string[] };
   /** Ids of the pinned lessons in the game block, citable without a search. */
   pinnedLessons?: string[];
+  /** A planning conversation to resume rather than starting afresh. */
+  planSession?: string;
   /**
    * Messages and deals with the other players. Absent when there is no
    * table to talk to, in which case the talk tools are not offered.
@@ -107,6 +109,8 @@ export type Decision = {
 /** A planning call's result: the agent's plan, in its own words. */
 export type Plan = {
   text: string;
+  /** The planning conversation, when the decision is to resume it (see ClaudePolicy's continuePlan). */
+  session?: string;
   /** Guide passages the plan cites by id, among those it was shown. */
   citations: string[];
   steps: ToolStep[];

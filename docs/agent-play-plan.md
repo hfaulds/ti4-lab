@@ -328,9 +328,11 @@ Two points about engine data found along the way:
 
 ### Seeing what it does
 
-- **Live mode:** `scripts/agent-play.ts --approve` prints each agent
-  decision (menu, choice, rationale, citations) and waits for approve or
-  override before playing it.
+- **Live:** `--spectate` plays a game through the web app, where each
+  move carries the agent's choice, rationale and plan, and the Talk tab
+  shows the table's messages and deals. (An approve-each-move mode was
+  planned here but not built.) How to run, watch and review games is in
+  `docs/running-games.md`.
 - **Replay page:** steps through a logged game with the board and a card per
   decision. Each card is rated on the move (agree / prefer another), the
   rationale (sound / right move for the wrong reason / wrong) and the

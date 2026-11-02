@@ -4,10 +4,14 @@
  * checks (see app/game/agent/evals.ts).
  *
  *   tsx scripts/eval.ts [--policy first|deepseek|claude] [--model deepseek-flash|haiku]
- *                       [--repeat 3] [--case <id>] [--review] [--cases evals/cases.json] [--no-lessons]
+ *                       [--repeat 3] [--case <id>[,<id>...]] [--tag <tag>[,<tag>...]] [--review]
+ *                       [--cases evals/cases.json] [--no-lessons]
  *                       [--plan [--plan-session]]
  *
  * --repeat asks each decision that many times, for a pass rate.
+ * --tag runs only the cases with any of those tags, where a case's tags are
+ * its own (trades, tokens, objectives, ...), its checks and its lesson: e.g.
+ * --tag trades after a change to trading, --tag L17 for one lesson's cases.
  * --review grades the choice after the review step, as in play: a choice
  * that trips a check is asked again with the warnings.
  * The pinned lessons in knowledge/lessons.jsonl are shown in the game block,
@@ -32,7 +36,7 @@ import { writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { ClaudePolicy } from "~/game/agent/claudePolicy";
 import { CHECKS } from "~/game/agent/checks";
-import { EvalResult, loadCases, readLog, runCase, scanLog, trimLog } from "~/game/agent/evals";
+import { EvalResult, hasTag, loadCases, readLog, runCase, scanLog, trimLog } from "~/game/agent/evals";
 import { ChatPolicy, FirstCandidatePolicy, noUsage, Policy } from "~/game/agent/policy";
 import { addUsage } from "~/game/agent/review";
 import { readLessons } from "~/knowledge/lessons";
@@ -98,11 +102,19 @@ if (policyName === "first") {
 }
 
 const repeat = Number(option("repeat", "1"));
-const only = option("case", "");
+const list = (name: string) => option(name, "").split(",").map((s) => s.trim()).filter(Boolean);
+const only = list("case");
+const tags = list("tag");
 const { cases, logFor } = loadCases(option("cases", "evals/cases.json"));
-const chosen = cases.filter((c) => !only || c.id === only);
+const missing = only.filter((id) => !cases.some((c) => c.id === id));
+if (missing.length > 0) {
+  console.error(`No case ${missing.join(", ")}.`);
+  process.exit(1);
+}
+const chosen = cases.filter((c) => (only.length === 0 || only.includes(c.id)) && hasTag(c, tags));
 if (chosen.length === 0) {
-  console.error(`No case ${only}.`);
+  const known = [...new Set(cases.flatMap((c) => c.tags ?? []))].sort();
+  console.error(`No case has the tag ${tags.join(" or ")}. Tags: ${known.join(", ")}, or a check or lesson id.`);
   process.exit(1);
 }
 

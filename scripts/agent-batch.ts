@@ -3,14 +3,16 @@
  * to look for new eval cases and lessons.
  *
  *   tsx scripts/agent-batch.ts [--games 4] [--seed 1] [--concurrency 2]
- *                              [--model haiku|sonnet] [--rounds 4] [--out games/batch-<time>]
+ *                              [--model haiku|sonnet] [--rounds 4] [--seats all|0,3] [--out games/batch-<time>]
  *                              [--spectate [--server http://localhost:3000] [--pace 0]] [--no-import]
  *                              [-- <more agent-play options>]
  *   tsx scripts/agent-batch.ts summarize <dir or replay logs...>
  *
  * Each game is scripts/agent-play.ts in its own process, on seeds --seed,
  * --seed + 1, ..., with every seat an agent (--policy claude) so table talk
- * has someone to talk to. Options after `--` go to every game and override
+ * has someone to talk to. --seats 0,3 makes only those seats agents and the
+ * rest scripted bots, for a cheaper batch when table talk is not what is
+ * being tested. Options after `--` go to every game and override
  * these, e.g. `-- --no-briefing`, or `-- --policy first` for a free run of
  * the batch itself. A game's output goes to <out>/seed<N>.out and its
  * replay log and decisions to <out>.
@@ -198,6 +200,7 @@ const games = Number(option("games", "4"));
 const firstSeed = Number(option("seed", "1"));
 const concurrency = Number(option("concurrency", "2"));
 const model = option("model", "haiku");
+const seats = option("seats", "all");
 const rounds = option("rounds", "4");
 const out = option("out", `games/batch-${new Date().toISOString().replace(/[:.]/g, "-")}`);
 const spectate = flag("spectate");
@@ -247,7 +250,7 @@ async function play(seed: number): Promise<string | undefined> {
       "scripts/agent-play.ts",
       // First, so they win: agent-play reads the first copy of each option.
       ...passThrough,
-      ...["--seed", String(seed), "--seat", "all", "--policy", "claude", "--model", model],
+      ...["--seed", String(seed), "--seat", seats, "--policy", "claude", "--model", model],
       ...(rounds !== "0" ? ["--rounds", rounds] : []),
       ...["--out-dir", out],
       ...(spectate ? ["--spectate", "--server", server, "--pace", option("pace", "0")] : []),
@@ -276,7 +279,7 @@ async function play(seed: number): Promise<string | undefined> {
 }
 
 console.log(
-  `${games} games from seed ${firstSeed}, ${concurrency} at a time, every seat claude:${model}, ` +
+  `${games} games from seed ${firstSeed}, ${concurrency} at a time, ${seats === "all" ? "every seat" : `seats ${seats}`} claude:${model}, ` +
     `${rounds === "0" ? "to the end" : `${rounds} rounds`}` +
     `${passThrough.length ? `, overridden by ${passThrough.join(" ")}` : ""}. Output in ${out}.`,
 );

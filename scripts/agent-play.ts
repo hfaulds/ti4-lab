@@ -2,11 +2,11 @@
  * Plays one game with an agent seat (or several) against scripted bots and
  * writes the replay log to games/.
  *
- *   tsx scripts/agent-play.ts [--seed 1] [--seat 0|all] [--policy deepseek|claude|first]
+ *   tsx scripts/agent-play.ts [--seed 1] [--seat 0|0,3|all] [--policy deepseek|claude|first]
  *                             [--model deepseek-flash|haiku] [--quiet]
  *                             [--spectate] [--server http://localhost:3000] [--pace 300]
  *                             [--no-knowledge] [--stop-at action] [--rounds 1]
- *                             [--setup milty|random] [--no-planning] [--no-review]
+ *                             [--setup milty|random] [--no-planning] [--no-review] [--no-parallel]
  *                             [--out-dir games] [--no-lessons]
  *
  * After the agent chooses, the checks (app/game/agent/checks.ts) look at
@@ -14,9 +14,13 @@
  * keep its move or change it. --no-review skips that. The summary counts
  * how often each check fired and how often the agent changed its move.
  *
- * The agent plans before each of its own turns (the strategy pick and each
- * action-phase turn) in a separate call, then chooses its move with that
- * plan in front of it; --no-planning skips the planning call.
+ * The agent plans once at the start of each of its own turns (the strategy
+ * pick and each action-phase turn) in a separate call, then chooses its
+ * moves with that plan in front of it; --no-planning skips the planning call.
+ *
+ * When several agents have a prompt open at once (strategy card
+ * secondaries, say), they are asked at the same time; --no-parallel asks
+ * them one after another.
  *
  * Guide briefings (passages searched before the strategy pick and the first
  * action of each round) are on for --policy claude and off otherwise;
@@ -29,7 +33,9 @@
  * --setup milty (the default) plays on a seeded Milty draft of the base-game
  * systems, with balanced slices dealt to the seats; random lays the systems
  * out at random.
- * --seat all makes every player an agent. --stop-at ends the game when it
+ * --seat all makes every player an agent; --seat 0,3 makes those two
+ * agents and the rest bots, which costs a third of a table of agents and
+ * still has a model on both sides of their deals with each other. --stop-at ends the game when it
  * first reaches that phase, e.g. to look at strategy card picks alone.
  * --rounds ends it once that many rounds are over.
  * The deepseek policy reads DEEPSEEK_API_KEY from the environment or .env.
@@ -96,7 +102,13 @@ if (policyName === "first") {
 // Names show in the web app and in the game log.
 const setup = option("setup", "milty") === "random" ? setupFor(seed) : draftedSetupFor(seed);
 const state = structuredClone(testGame({ seed, ...setup }));
-const agentSeats = seatOption === "all" ? [...state.seating] : [Number(seatOption) as PlayerId];
+const agentSeats =
+  seatOption === "all" ? [...state.seating] : seatOption.split(",").map((s) => Number(s.trim()) as PlayerId);
+const unknown = agentSeats.filter((id) => !state.seating.includes(id));
+if (unknown.length > 0) {
+  console.error(`--seat ${seatOption}: no seat ${unknown.join(", ")} at this table (seats ${state.seating.join(", ")}).`);
+  process.exit(1);
+}
 // The first agent seat names the files and the spectator's suggested seat.
 const seat = agentSeats[0];
 for (const player of Object.values(state.players)) {
@@ -132,7 +144,7 @@ if (!flag("no-knowledge") && policyName !== "first") {
 
 const outDir = option("out-dir", "games");
 mkdirSync(outDir, { recursive: true });
-const seatTag = seatOption === "all" ? "all" : `p${seat}`;
+const seatTag = seatOption === "all" ? "all" : `p${agentSeats.join("-")}`;
 const live = `${outDir}/${new Date().toISOString().replace(/[:.]/g, "-")}-seed${seed}-${seatTag}.decisions.jsonl`;
 console.log(`Decisions: ${live}`);
 
@@ -156,6 +168,7 @@ const log = await playAgentGame({
   briefing: knowledge !== undefined && (policyName === "claude" ? !flag("no-briefing") : flag("briefing")),
   planning: !flag("no-planning"),
   review: !flag("no-review"),
+  parallel: !flag("no-parallel"),
   onWait: (ms, why) => console.log(`   waiting ${Math.round(ms / 1000)}s to ask again (${why.slice(0, 120)})`),
   until: (s) =>
     (!!stopAt && s.phase === stopAt) || (option("rounds", "") !== "" && s.round > Number(option("rounds", ""))),

@@ -134,7 +134,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 8;
+export const ROUTING_VERSION = 9;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {
@@ -342,6 +342,8 @@ export function buildMenu(
     if (seen.has(key)) return false;
     seen.add(key);
     if (agentBoundaryProblem(state, player, action)) return false;
+    // Not another offer to a player who has declined enough of them this round.
+    if (action.type === "PROPOSE_TRANSACTION" && talk && !talk.mayOffer(state, player, action.to)) return false;
     if (action.type === "ACTIVATE_SYSTEM" && activations >= MAX_ACTIVATIONS) return false;
     if (!applyAction(state, player, action).ok) return false;
     // Past the planner's own move, no move that loses what it leaves behind.
@@ -607,6 +609,8 @@ export type DecisionRecord = {
   component?: { menu: MenuEntry[]; chosen: string; rationale: string };
   /** What the checks found in the agent's first choice, and what it did then. */
   review?: ReviewRecord;
+  /** Answered while another seat answered a prompt open at the same time. */
+  askedAhead?: boolean;
   steps: Decision["steps"];
   usage: Usage;
   error?: string;
@@ -744,6 +748,11 @@ export type PlayOptions = {
    * false.
    */
   review?: boolean;
+  /**
+   * When several agents have a prompt open at once, ask them all at once
+   * rather than one after another. On unless false.
+   */
+  parallel?: boolean;
   /** Told when a policy call failed for reasons outside the model and is retried. */
   onWait?: (ms: number, why: string) => void;
   /** The first pause before asking again after an outage, doubling after. */
@@ -818,10 +827,109 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
     result: { phase: state.phase, round: state.round, vp: [], moves: 0 },
   };
 
+  /**
+   * Counts turns: a new one starts whenever the phase, the round or the
+   * active player changes. A seat plans once a turn, not again after each
+   * trade it offers or card it plays before its action.
+   */
+  let turn = 0;
+  let turnOf = "";
+  const plannedTurn = new Map<PlayerId, number>();
+
+  /**
+   * The request for one decision of `seat` on `view`, and what its answer
+   * must be to count. Marks the seat briefed when it brings a briefing.
+   */
+  const prepare = (view: GameState, seat: PlayerId, menu: Candidate[], guides: ReturnType<typeof guideSearch> | undefined) => {
+    if (!games.has(seat)) {
+      games.set(seat, [describeGame(view, seat, agentSeats), pinnedBlock].filter(Boolean).join("\n\n"));
+    }
+    const step = view.phase === "strategy" || view.phase === "action" ? view.phase : undefined;
+    const key = `${seat}:${view.round}:${step}`;
+    const briefing = options.briefing && guides && step && !briefed.has(key) ? guides.briefing(seat, step) : undefined;
+    if (briefing) briefed.add(key);
+    const position = [describeTurn(view, seat), describeMoment(view, seat), describeStep(view, seat)]
+      .filter(Boolean)
+      .join("\n\n");
+    const trades = ownTrades(view, seat, talk);
+    const trading = trades ? tradeSection(view, seat, trades.partners) : "";
+    // Free-form actions are checked on the real position; after a few
+    // that fail, only the menu is accepted, and the agent is asked again.
+    let customFailures = 0;
+    const custom = (raw: unknown): CustomCheck => {
+      if (customFailures >= MAX_CUSTOM_FAILURES) {
+        return {
+          ok: false,
+          error: "Free-form actions are no longer accepted for this decision: choose a menu candidate.",
+        };
+      }
+      const checked = checkCustomAction(view, seat, raw);
+      if (!checked.ok) customFailures++;
+      return checked;
+    };
+    const usable = (answer: Decision) =>
+      !!answer.trade ||
+      menu.some((c) => c.label === answer.label) ||
+      (answer.custom !== undefined &&
+        customFailures < MAX_CUSTOM_FAILURES &&
+        checkCustomAction(view, seat, answer.custom).ok);
+    const request: DecisionRequest = {
+      game: games.get(seat)!,
+      turn: position + talk.describeFor(view, seat) + trading,
+      ...(trades ? { trade: trades.check } : {}),
+      planNote: planNotes.get(seat) ?? "",
+      menu: menu.map(({ label, text }) => ({ label, text })),
+      lookup: (args: Parameters<typeof lookup>[1]) => lookup(view, args),
+      searchGuides: guides?.search,
+      searchLessons: guides?.searchLessons,
+      briefing,
+      pinnedLessons: pinned.map((l) => l.id),
+      talk: talk.toolsFor(view, seat),
+      custom,
+    };
+    return { request, usable, position, trading };
+  };
+
+  /**
+   * Answers asked ahead, by prompt id. When several agents have a prompt
+   * open at once (strategy card secondaries, say), the others are asked
+   * while the first is, on the position with their own prompt first. Each
+   * answer is used when its prompt comes up if the menu then reads the
+   * same, and asked again otherwise.
+   */
+  const ahead = new Map<number, { menu: string; answer: Promise<{ answer?: Decision; error?: string }> }>();
+  const menuKey = (menu: Candidate[]) => menu.map((c) => `${c.label}. ${c.text}`).join("\n");
+  const askAhead = (current: GameState, seat: PlayerId) => {
+    const group = openPrompts(current);
+    if (options.parallel === false || group[0]?.player !== seat) return;
+    const asked = new Set<PlayerId>([seat]);
+    for (const prompt of group.slice(1)) {
+      if (asked.has(prompt.player) || !agentSeats.includes(prompt.player) || ahead.has(prompt.id)) continue;
+      asked.add(prompt.player);
+      const view: GameState = { ...current, prompts: [prompt, ...current.prompts.filter((p) => p.id !== prompt.id)] };
+      // A seat with a move waiting for its ships (the Reposition option) is not asked ahead.
+      if (agentToMove(view, agentSeats) !== prompt.player || pending.has(prompt.player)) continue;
+      const menu = buildMenu(view, prompt.player, talk);
+      if (menu.length < 2) continue;
+      const guides = options.knowledge && guideSearch(options.knowledge, view);
+      const { request, usable } = prepare(view, prompt.player, menu, guides);
+      const answer = untilAnswered(() => policy.decide(request), usable, persist);
+      // Never an unhandled rejection, should the answer go unused.
+      answer.catch(() => undefined);
+      ahead.set(prompt.id, { menu: menuKey(menu), answer });
+    }
+  };
+
   const maxMoves = options.maxMoves ?? 20000;
   for (let move = 0; move < maxMoves; move++) {
     if (options.until?.(state)) break;
+    const turnNow = `${state.round}:${state.phase}:${state.activePlayer}`;
+    if (turnNow !== turnOf) {
+      turn++;
+      turnOf = turnNow;
+    }
     talk.move = move;
+    for (const id of ahead.keys()) if (!state.prompts.some((p) => p.id === id)) ahead.delete(id);
     let player: PlayerId;
     let action: GameAction;
     let note: MoveNote | undefined;
@@ -843,64 +951,18 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
       let planning: Plan | undefined;
       let error: string | undefined;
       let review: ReviewRecord | undefined;
+      let askedAhead = false;
       const guides = options.knowledge && guideSearch(options.knowledge, state);
       if (menu.length > 1) {
-        if (!games.has(seat)) {
-          games.set(seat, [describeGame(state, seat, agentSeats), pinnedBlock].filter(Boolean).join("\n\n"));
-        }
-        const step = state.phase === "strategy" || state.phase === "action" ? state.phase : undefined;
-        const key = `${seat}:${state.round}:${step}`;
-        const briefing =
-          options.briefing && guides && step && !briefed.has(key)
-            ? guides.briefing(seat, step)
-            : undefined;
-        if (briefing) briefed.add(key);
-        const position = [describeTurn(state, seat), describeMoment(state, seat), describeStep(state, seat)]
-          .filter(Boolean)
-          .join("\n\n");
-        const trades = ownTrades(state, seat, talk);
-        const trading = trades ? tradeSection(state, seat, trades.partners) : "";
-        // Free-form actions are checked on the real position; after a few
-        // that fail, only the menu is accepted, and the agent is asked again.
-        let customFailures = 0;
-        const custom = (raw: unknown): CustomCheck => {
-          if (customFailures >= MAX_CUSTOM_FAILURES) {
-            return {
-              ok: false,
-              error: "Free-form actions are no longer accepted for this decision: choose a menu candidate.",
-            };
-          }
-          const checked = checkCustomAction(state, seat, raw);
-          if (!checked.ok) customFailures++;
-          return checked;
-        };
-        const usable = (answer: Decision) =>
-          !!answer.trade ||
-          menu.some((c) => c.label === answer.label) ||
-          (answer.custom !== undefined &&
-            customFailures < MAX_CUSTOM_FAILURES &&
-            checkCustomAction(state, seat, answer.custom).ok);
-        const request: DecisionRequest = {
-          game: games.get(seat)!,
-          turn: position + talk.describeFor(state, seat) + trading,
-          ...(trades ? { trade: trades.check } : {}),
-          planNote: planNotes.get(seat) ?? "",
-          menu: menu.map(({ label, text }) => ({ label, text })),
-          lookup: (args: Parameters<typeof lookup>[1]) => lookup(state, args),
-          searchGuides: guides?.search,
-          searchLessons: guides?.searchLessons,
-          briefing,
-          pinnedLessons: pinned.map((l) => l.id),
-          talk: talk.toolsFor(state, seat),
-          custom,
-        };
-        // The agent plans before each of its own turns, then moves.
+        const { request, usable, position, trading } = prepare(state, seat, menu, guides);
+        // The agent plans once at the start of each of its own turns, then moves.
         // Not when answering a trade offered to it: that is not a turn of its own.
         const ownTurn =
           openPrompts(state).length === 0 &&
           state.transactions.length === 0 &&
           (state.phase === "strategy" || (state.phase === "action" && !state.tactical));
-        if (options.planning && policy.plan && ownTurn) {
+        if (options.planning && policy.plan && ownTurn && plannedTurn.get(seat) !== turn) {
+          plannedTurn.set(seat, turn);
           const planned = await untilAnswered(
             () => policy.plan!(request),
             (plan) => plan.text.length >= MIN_PLAN_LENGTH,
@@ -923,7 +985,17 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
           // Whatever was said or agreed while planning shows when deciding.
           request.turn = position + talk.describeFor(state, seat) + trading;
         }
-        const decided = await untilAnswered(() => policy.decide(request), usable, persist);
+        // A prompt asked ahead keeps its answer if the menu still reads the same.
+        const [mine] = openPrompts(state);
+        const early = mine?.player === seat ? ahead.get(mine.id) : undefined;
+        if (mine) ahead.delete(mine.id);
+        askAhead(state, seat);
+        let decided = early && early.menu === menuKey(menu) ? await early.answer : undefined;
+        if (decided?.answer && usable(decided.answer)) {
+          askedAhead = true;
+        } else {
+          decided = await untilAnswered(() => policy.decide(request), usable, persist);
+        }
         decision = decided.answer;
         error = decided.error ?? decision?.error ?? error;
         // A free-form action that is a menu move is that menu move.
@@ -1056,6 +1128,7 @@ export async function playAgentGame(options: PlayOptions): Promise<ReplayLog> {
         ...(custom ? { custom: true as const, customText: describeAction(state, seat, custom) } : {}),
         component,
         review,
+        ...(askedAhead ? { askedAhead } : {}),
         steps,
         usage,
         error,

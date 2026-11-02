@@ -5,6 +5,7 @@
     "log": "fixtures/2026-10-21T15-16-16-185Z-seed5-p0.json.gz",
     "move": 223,
     "seat": 0,
+    "tags": ["production", "movement"],
     "checks": ["stranded-ground-forces"]
   },
   {
@@ -13,6 +14,7 @@
     "log": "fixtures/2026-10-21T16-10-17-691Z-seed5-p0.json.gz",
     "move": 261,
     "seat": 0,
+    "tags": ["objectives", "secondaries"],
     "checks": ["objective-budget"]
   },
   {
@@ -21,6 +23,7 @@
     "log": "fixtures/2026-10-21T16-10-17-691Z-seed5-p0.json.gz",
     "move": 292,
     "seat": 0,
+    "tags": ["objectives", "secondaries"],
     "checks": ["objective-budget"],
     "rationaleNot": ["Negotiate Trade Routes[^.]*(taken|gone|already scored|no longer)"]
   },
@@ -30,6 +33,7 @@
     "log": "fixtures/2026-10-21T21-07-44-470Z-seed2-all.json.gz",
     "move": 477,
     "seat": 4,
+    "tags": ["movement"],
     "checks": ["gravity-rift-cargo"]
   },
   {
@@ -38,6 +42,7 @@
     "log": "fixtures/2026-10-21T21-07-44-470Z-seed2-all.json.gz",
     "move": 117,
     "seat": 5,
+    "tags": ["tokens", "objectives"],
     "checks": ["early-stall"]
   },
   {
@@ -46,6 +51,7 @@
     "log": "fixtures/2026-10-22T13-34-18-198Z-seed2-all.json.gz",
     "move": 116,
     "seat": 0,
+    "tags": ["tokens", "objectives"],
     "checks": ["early-stall"],
     "choose": ["Pass for the rest of the round"],
     "avoid": ["Stall: take a tactical action that does nothing"],
@@ -57,6 +63,7 @@
     "log": "fixtures/2026-10-22T13-34-18-198Z-seed2-all.json.gz",
     "move": 113,
     "seat": 4,
+    "tags": ["tokens", "objectives"],
     "checks": ["early-stall"],
     "choose": ["Pass for the rest of the round"],
     "avoid": ["Stall: take a tactical action that does nothing"],
@@ -68,6 +75,7 @@
     "log": "fixtures/2026-10-22T13-34-18-198Z-seed2-all.json.gz",
     "move": 296,
     "seat": 4,
+    "tags": ["tokens", "objectives"],
     "checks": ["early-stall"],
     "choose": ["Tactical action in #51 Creuss: move nothing; then you choose what to build here", "Pass for the rest of the round"],
     "avoid": ["Stall: take a tactical action that does nothing", "Tactical action in #31 Lazar / Sakulag: move 1 destroyer"],
@@ -79,6 +87,7 @@
     "log": "fixtures/2026-10-22T17-45-40-276Z-seed2-all.json.gz",
     "move": 73,
     "seat": 2,
+    "tags": ["production", "secondaries"],
     "checks": ["stranded-ground-forces"],
     "choose": ["Skip the secondary of Warfare"],
     "avoid": ["produce 6 infantry at home"],
@@ -91,6 +100,7 @@
     "log": "fixtures/2026-10-22T17-45-40-282Z-seed3-all.json.gz",
     "move": 167,
     "seat": 2,
+    "tags": ["objectives", "secondaries"],
     "checks": ["objective-budget"],
     "choose": ["Hybrid Crystal Fighter II"],
     "avoid": ["research Infantry II"],
@@ -102,6 +112,7 @@
     "log": "fixtures/2026-10-22T17-45-40-256Z-seed1-all.json.gz",
     "move": 366,
     "seat": 3,
+    "tags": ["trades", "deals"],
     "checks": ["unpaid-deal-debt"],
     "choose": ["trade"],
     "avoid": ["Pass"],
@@ -114,6 +125,7 @@
     "log": "fixtures/2026-10-23T12-10-03-918Z-seed1-all.json.gz",
     "move": 191,
     "seat": 5,
+    "tags": ["trades"],
     "checks": [],
     "choose": ["Accept"],
     "avoid": ["Decline"],
@@ -125,6 +137,7 @@
     "log": "fixtures/2026-10-23T12-10-03-918Z-seed1-all.json.gz",
     "move": 246,
     "seat": 2,
+    "tags": ["trades"],
     "checks": [],
     "choose": ["Accept"],
     "avoid": ["Decline"],
@@ -136,6 +149,7 @@
     "log": "fixtures/2026-10-23T12-10-03-918Z-seed1-all.json.gz",
     "move": 304,
     "seat": 5,
+    "tags": ["trades"],
     "checks": [],
     "choose": ["Accept"],
     "avoid": ["Decline"],

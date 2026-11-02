@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import OpenAI from "openai";
 import { GameState, Prompt } from "../types";
+import { GameAction } from "../actions";
 import { objectivesById, strategyCardsById } from "../data";
 import { totalUnits } from "../engine/helpers";
 import { neighborsOf } from "../engine/board";
@@ -231,6 +232,86 @@ describe("planning", () => {
       expect(decision.planNote).toMatch(/^Plan \d+: /);
     }
   });
+
+  test("happens once a turn, not again after a trade offered in it", async () => {
+    // Every decision offers a trade when it can, so a turn has several decisions.
+    const turns: string[] = [];
+    const trader: Policy = {
+      name: "trader",
+      async plan(req) {
+        turns.push(req.turn.split("\n")[0]);
+        return { text: "x".repeat(300), citations: [], steps: [], usage: noUsage() };
+      },
+      async decide(req) {
+        const offer = req.menu.find((m) => m.text.startsWith("Offer"));
+        return { label: (offer ?? req.menu[0]).label, rationale: "Trade first.", planNote: "", citations: [], steps: [], usage: noUsage() };
+      },
+    };
+    // On seed 3, P3 has neighbours to offer trades to in rounds 1 and 2.
+    const log = await playAgentGame({ state: newGame(3), agentSeats: [3], policy: trader, planning: true, until: (s) => s.round > 2 });
+    const offered = log.decisions.filter((d) => d.menu.find((m) => m.label === d.chosen)?.text.startsWith("Offer"));
+    expect(offered.length).toBeGreaterThan(0);
+    // Between two plans someone else took a turn, or the phase or round changed:
+    // answering the agent's trade does not count.
+    const planned = log.decisions.filter((d) => d.steps.some((s) => s.tool === "plan"));
+    expect(planned.length).toBeGreaterThan(2);
+    for (const [prev, next] of planned.slice(1).map((d, i) => [planned[i], d] as const)) {
+      const between = log.actions.slice(prev.move + 1, next.move);
+      const others = between.some((a) => a.player !== 3 && a.action.type !== "ANSWER_TRANSACTION");
+      expect(others || prev.phase !== next.phase || prev.round !== next.round).toBe(true);
+    }
+  }, 60_000);
+});
+
+describe("trade offers", () => {
+  test("the menu stops offering trades to a player who has declined enough this round", () => {
+    // Seed 3's P3 offers trades in round 1 (see planning, above).
+    let state = newGame(3);
+    const talk = new TableTalk([3]);
+    const offerIn = (menu: { text: string; action: { type: string } }[]) =>
+      menu.find((c) => c.action.type === "PROPOSE_TRANSACTION" && c.text.startsWith("Offer") && !c.text.includes("points swap"));
+    for (let i = 0; i < 3000 && !(agentToMove(state, [3]) === 3 && offerIn(buildMenu(state, 3, talk))); i++) {
+      const move = scriptedMove(state, talk)!;
+      talk.observe(state, move.player, move.action);
+      state = play(state, move.player, move.action);
+      talk.settle(state);
+    }
+    const offer = offerIn(buildMenu(state, 3, talk))!.action as Extract<GameAction, { type: "PROPOSE_TRANSACTION" }>;
+    for (let declined = 0; declined < 2; declined++) {
+      expect(buildMenu(state, 3, talk).some((c) => c.action.type === "PROPOSE_TRANSACTION" && (c.action as typeof offer).to === offer.to)).toBe(true);
+      state = play(state, 3, offer);
+      const answer: GameAction = { type: "ANSWER_TRANSACTION", transaction: state.transactions[0].id, accept: false };
+      talk.observe(state, offer.to, answer);
+      state = play(state, offer.to, answer);
+      talk.settle(state);
+    }
+    expect(buildMenu(state, 3, talk).some((c) => c.action.type === "PROPOSE_TRANSACTION" && (c.action as typeof offer).to === offer.to)).toBe(false);
+  });
+});
+
+describe("asking ahead", () => {
+  test("asks agents with prompts open at once together, and plays the same game", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const slow: Policy = {
+      name: "slow-first",
+      async decide(req) {
+        inFlight++;
+        most = Math.max(most, inFlight);
+        await new Promise((r) => setTimeout(r, 1));
+        inFlight--;
+        return { label: req.menu[0].label, rationale: "First.", planNote: "", citations: [], steps: [], usage: noUsage() };
+      },
+    };
+    const seats = [0, 1, 2, 3, 4, 5] as const;
+    const until = (s: GameState) => s.round > 1;
+    const together = await playAgentGame({ state: newGame(3), agentSeats: [...seats], policy: slow, until });
+    const alone = await playAgentGame({ state: newGame(3), agentSeats: [...seats], policy: slow, until, parallel: false });
+    expect(together.actions).toEqual(alone.actions);
+    expect(together.decisions.some((d) => d.askedAhead)).toBe(true);
+    expect(alone.decisions.some((d) => d.askedAhead)).toBe(false);
+    expect(most).toBeGreaterThan(1);
+  }, 60_000);
 });
 
 describe("outages", () => {

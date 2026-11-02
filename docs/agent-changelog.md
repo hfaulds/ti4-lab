@@ -22,6 +22,31 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-11-02: one request a decision, one plan a turn, a cached game block
+
+- Version: routing version 9.
+- Failure: routing and cost, from reading `games/batch-haiku-r4-v3`. Every
+  decision made a second request only to reply to choose's result. Plans
+  were made again after every trade an agent offered in its turn; with
+  the menu still offering a trade the partner kept declining, one seat
+  (seed 1, round 2) offered it 47 times and planned before each. Each
+  seat's game block was written to the cache with every turn and never
+  read, and planning, offering different tools, shared no cache with
+  deciding. The token counts in summaries counted cache writes twice.
+- Change: the call stops once choose records the move; an agent plans
+  once a turn; the menu offers no trade to a player who declined two that
+  round; the game block ends at its own cache breakpoint and planning
+  offers the same tools; token counts come from each request. Agents with
+  prompts open at once are asked together. Also --seat 0,3 and eval
+  --tag. Commit 6b3ff74.
+- Numbers: round 1 of seed 1, six Haiku agents, against the same round in
+  `games/batch-haiku-r4-v3`. Requests 237 to 135; cost $0.51 to $0.38 as
+  Claude reports it; plans 36 to 32; cached input 54% to 75%; 26 of 102
+  decisions asked ahead; 23 to 19 decision-minutes; 0 fallbacks.
+  The old input totals are inflated by the double count, so only requests,
+  cost and the cached share compare. Round 1 has few trade offers, so the
+  planning change should save more in later rounds. Play not compared.
+
 ## 2026-10-24: no planning before trade answers; one conversation measured and not kept
 
 - Version: harness and evals change; ClaudePolicy gains `continuePlan`, off.

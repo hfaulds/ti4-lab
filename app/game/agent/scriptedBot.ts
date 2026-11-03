@@ -199,15 +199,17 @@ export function scriptedMove(
  * influence for the custodians token while its ships are near Mecatol Rex.
  */
 /**
- * While set, the bot holds nothing back and considers every activation
- * worth anything. Its reservations and threshold are its own plan, not
- * rules, so an agent's menu also offers what they would hide.
+ * While set, the bot holds nothing back, considers every activation worth
+ * anything, and leaves no infantry behind to guard planets. Its
+ * reservations, threshold and garrisons are its own plan, not rules, so an
+ * agent's menu also offers what they would hide; the move's text says
+ * what it leaves unguarded.
  */
 let widened = false;
 
 /**
- * Runs `plan` as if the bot held nothing back for objectives or custodians
- * and would take any activation that gains something.
+ * Runs `plan` as if the bot held nothing back for objectives or custodians,
+ * kept no garrisons, and would take any activation that gains something.
  */
 export function withWiderChoices<T>(plan: () => T): T {
   const was = widened;
@@ -966,7 +968,8 @@ function planMovement(
     // cannot just land and take them.
     const exposed = origin.key !== player.home && enemyShipsNear(state, id, origin.key, 2);
     const mine = origin.planets.filter((name) => state.planets[name].controller === id);
-    const garrisonOf = (type: UnitType) => ((guarded || exposed) && type === "infantry" ? 1 : 0);
+    const garrisonOf = (type: UnitType) =>
+      !widened && garrisons && (guarded || exposed) && type === "infantry" ? 1 : 0;
     // Spare infantry stay at a home dock, HOME_INFANTRY across the system
     // (garrisons included), to fill the next carrier built there; unless
     // an unplayed Warfare can free this carrier to take a second system now.
@@ -1138,6 +1141,30 @@ export type Plan = {
 };
 
 /** The most valuable tactical action in `key`: an invasion or a position. */
+/** While false, planned moves leave no infantry behind to guard planets. */
+let garrisons = true;
+
+/**
+ * The plan for activating `key` as an agent's menu shows it: the bot's,
+ * unless leaving its garrisons behind takes more planets. Garrisons are
+ * the bot's caution, not a rule; a home whose planets hold one infantry
+ * each would otherwise only ever send its carriers out empty. The move's
+ * text says what it leaves without ground forces.
+ */
+export function agentPlan(state: GameState, id: PlayerId, key: SystemKey): Plan | undefined {
+  const guarded = bestPlan(state, id, key);
+  const was = garrisons;
+  garrisons = false;
+  let free: Plan | undefined;
+  try {
+    free = bestPlan(state, id, key);
+  } finally {
+    garrisons = was;
+  }
+  const takes = (plan: Plan | undefined) => plan?.landings?.length ?? 0;
+  return takes(free) > takes(guarded) ? free : guarded;
+}
+
 export function bestPlan(
   state: GameState,
   id: PlayerId,

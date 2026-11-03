@@ -17,6 +17,7 @@ import {
   playAgentGame,
 } from "./harness";
 import { TableTalk } from "./talk";
+import { readLog, rebuildDecision } from "./evals";
 import { describeComponent } from "./choices";
 import { ChatPolicy, DecisionRequest, FirstCandidatePolicy, noUsage, Policy } from "./policy";
 import { scriptedMove, secondarySkipReason } from "./scriptedBot";
@@ -261,6 +262,22 @@ describe("planning", () => {
       expect(others || prev.phase !== next.phase || prev.round !== next.round).toBe(true);
     }
   }, 60_000);
+});
+
+describe("garrisons", () => {
+  test("a home with one infantry on each planet can still send them out on a carrier", () => {
+    // Round 1, seed 1: Jol-Nar's second action, enemy ships near its home.
+    // The bot keeps one infantry on each home planet, which left only empty carriers on the menu.
+    const log = readLog("evals/fixtures/2026-11-02T20-28-27-505Z-seed1-all.json.gz");
+    const { state, menu } = rebuildDecision(log, 55, 2);
+    for (const target of ["#33 Corneeq / Resculon", "#34 Centauri / Gral"]) {
+      const option = menu.find((c) => c.text.startsWith(`Tactical action in ${target}`));
+      expect(option?.text).toContain("carrying 2 ground forces (from Nar, Jol); leaves Nar and Jol with no ground forces");
+      // And the movement step offers that move.
+      const activated = play(state, 2, option!.action);
+      expect(buildMenu(activated, 2).some((c) => c.text.includes("carrying 2 ground forces (from Nar, Jol)"))).toBe(true);
+    }
+  });
 });
 
 describe("trade offers", () => {

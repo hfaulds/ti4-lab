@@ -134,7 +134,7 @@ const AGENT_PROMPTS: ReadonlySet<Prompt["kind"]> = new Set<Prompt["kind"]>([
   "announceRetreat",
 ]);
 
-export const ROUTING_VERSION = 9;
+export const ROUTING_VERSION = 10;
 
 /** The agent seat that must decide now, or undefined if the bot plays. */
 export function agentToMove(state: GameState, seats: PlayerId[]): PlayerId | undefined {

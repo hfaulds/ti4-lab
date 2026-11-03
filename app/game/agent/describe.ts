@@ -66,7 +66,7 @@ import { isSupportSwap } from "./talk";
 import { offerText, receivedOfferText } from "./trades";
 import { victoryPoints } from "../engine/control";
 import { strategyKind } from "../engine/strategic";
-import { bestPlan, scriptedMove, shipsOf, winChance } from "./scriptedBot";
+import { agentPlan, scriptedMove, shipsOf, winChance } from "./scriptedBot";
 import { applyAction } from "../engine/index";
 import { productionCapacity } from "../engine/economy";
 
@@ -790,7 +790,7 @@ function riftWarnings(state: GameState, seat: PlayerId, target: SystemKey, moves
 
 /** What activating `key` would build, if the seat can produce there. */
 function buildPreview(state: GameState, seat: PlayerId, key: SystemKey) {
-  const dockArrives = bestPlan(state, seat, key)?.moves.some((m) => m.ships.spacedock);
+  const dockArrives = agentPlan(state, seat, key)?.moves.some((m) => m.ships.spacedock);
   return productionCapacity(state, key, seat) > 0 || dockArrives
     ? productionPreview(state, seat, key)
     : undefined;
@@ -801,7 +801,7 @@ function buildPreview(state: GameState, seat: PlayerId, key: SystemKey) {
  * which only spends a tactic token so that others act first.
  */
 export function isStall(state: GameState, seat: PlayerId, key: SystemKey) {
-  if (bestPlan(state, seat, key)?.moves.length) return false;
+  if (agentPlan(state, seat, key)?.moves.length) return false;
   return !buildPreview(state, seat, key)?.units.length;
 }
 
@@ -995,7 +995,7 @@ export function describeAction(state: GameState, seat: PlayerId, action: GameAct
         (bonus ? `, with ${bonus} trade goods on it` : "");
     }
     case "ACTIVATE_SYSTEM": {
-      const plan = bestPlan(state, seat, action.system);
+      const plan = agentPlan(state, seat, action.system);
       const system = state.systems[action.system];
       const enemies = Object.keys(system.space).map(Number).filter((p) => p !== seat);
       const moves = plan?.moves

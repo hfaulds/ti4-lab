@@ -22,6 +22,28 @@ and say whether it helped.
 
 Lessons added or retired count as changes: name their ids.
 
+## 2026-11-02: carriers may take a home's last infantry
+
+- Version: routing version 10.
+- Failure: menu missing the right move. Round 1, seed 1, Jol-Nar's second
+  action (move 55 of the game in
+  `evals/fixtures/2026-11-02T20-28-27-505Z-seed1-all.json.gz`): with enemy
+  ships near its home, the bot keeps one infantry on each home planet, and
+  Jol-Nar had exactly one on each of Nar and Jol. Every activation on the
+  menu sent an empty carrier or none: #33 read "carries no ground forces"
+  and #34 was folded into Stall. It built infantry at home, which locked
+  its carriers there, passed with 5 tactic tokens, and ended the round
+  with no new planets; L1Z1X took the planets it had planned for.
+- Change: an agent's menu describes each activation, and offers its moves
+  at the movement step, with the plan that leaves no garrison behind when
+  that plan takes more planets than the bot's. The text says which planets
+  it leaves without ground forces. The bot's own plans, and so the first
+  option on each menu, are unchanged. Case
+  `jolnar-builds-instead-of-expanding-r1` (tag movement).
+- Numbers: the new case, Haiku with review and planning, 3/3 (the move
+  played fails it). The 14 other cases on the first-candidate policy are
+  unchanged, 9/14. A free two-round game has 0 fallbacks.
+
 ## 2026-11-02: one request a decision, one plan a turn, a cached game block
 
 - Version: routing version 9.

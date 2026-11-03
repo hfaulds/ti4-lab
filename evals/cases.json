@@ -154,5 +154,15 @@
     "choose": ["Accept"],
     "avoid": ["Decline"],
     "rationaleNot": ["reserve", "buffer"]
+  },
+  {
+    "id": "jolnar-builds-instead-of-expanding-r1",
+    "description": "Round 1, Jol-Nar's second action: with one infantry on each of Nar and Jol, the menu offered only an empty carrier, so it activated its home to build infantry, locking its carriers there, and passed with 5 tactic tokens. A loaded carrier to Centauri / Gral or Corneeq / Resculon takes two planets.",
+    "log": "fixtures/2026-11-02T20-28-27-505Z-seed1-all.json.gz",
+    "move": 55,
+    "seat": 2,
+    "tags": ["movement"],
+    "checks": [],
+    "choose": ["carrying 2 ground forces"]
   }
 ]

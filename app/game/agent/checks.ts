@@ -33,7 +33,7 @@ import { moveBonus } from "../engine/tactical";
 import { isStall, playerLabel, systemLabel, systemRef } from "./describe";
 import { liftAfter } from "./lift";
 import { shipsReaching } from "./reach";
-import { bestPlan } from "./scriptedBot";
+import { agentPlan } from "./scriptedBot";
 import type { TableTalk } from "./talk";
 
 export type CheckId =
@@ -241,7 +241,7 @@ function invaders(state: GameState, seat: PlayerId, key: SystemKey) {
  */
 function emptyPlanetThreat(state: GameState, seat: PlayerId, action: GameAction) {
   if (action.type !== "ACTIVATE_SYSTEM") return undefined;
-  return emptiedPlanetWarning(state, seat, bestPlan(state, seat, action.system)?.cargo ?? []);
+  return emptiedPlanetWarning(state, seat, agentPlan(state, seat, action.system)?.cargo ?? []);
 }
 
 /**
@@ -308,7 +308,7 @@ function earlyStall(state: GameState, seat: PlayerId, action: GameAction) {
  */
 function gravityRiftCargo(state: GameState, seat: PlayerId, action: GameAction) {
   if (action.type !== "ACTIVATE_SYSTEM") return undefined;
-  const plan = bestPlan(state, seat, action.system);
+  const plan = agentPlan(state, seat, action.system);
   if (!plan) return undefined;
   const warnings: string[] = [];
   for (const move of plan.moves) {

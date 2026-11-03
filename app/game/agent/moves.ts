@@ -30,7 +30,7 @@ import { chasesPosition, goalsOf, POSITION_GOALS } from "./goals";
 import { findPayment, NO_RESERVATION } from "./payment";
 import { systemLabel } from "./describe";
 import { shipsReaching } from "./reach";
-import { bestPlan, oneShipMove, reachBy, scriptedMove } from "./scriptedBot";
+import { agentPlan, oneShipMove, reachBy, scriptedMove } from "./scriptedBot";
 
 export type MoveShips = Extract<GameAction, { type: "MOVE_SHIPS" }>;
 type Landing = Extract<GameAction, { type: "COMMIT_GROUND_FORCES" }>;
@@ -374,7 +374,7 @@ export function movementVariants(state: GameState, seat: PlayerId): MoveShips[] 
   const tactical = state.tactical;
   if (!tactical || tactical.player !== seat || tactical.step !== "movement" || openPrompts(state).length > 0) return [];
   const key = tactical.system;
-  const plan = bestPlan(state, seat, key);
+  const plan = agentPlan(state, seat, key);
   const attack = otherShipOwners(state.systems[key], seat).length > 0;
   const variants: MoveShips[] = [];
   if (plan) {

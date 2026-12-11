@@ -1,7 +1,6 @@
 import {
   ActionIcon,
   Badge,
-  Blockquote,
   Button,
   Group,
   Paper,
@@ -21,13 +20,12 @@ import {
   IconChevronsLeft,
   IconChevronsRight,
   IconHistory,
-  IconMessageChatbot,
   IconPlayerPauseFilled,
   IconPlayerPlayFilled,
   IconX,
 } from "@tabler/icons-react";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { HistoryStep, MoveNote } from "~/game/history";
+import { HistoryStep } from "~/game/history";
 import { GameView } from "~/game/view";
 import { storeHistoryOpen, useGame } from "../gameStore";
 import { PlayerName } from "./shared";
@@ -122,17 +120,6 @@ export function HistoryBar({ view }: { view: GameView }) {
     const start = phaseStart(steps, index);
     goTo(start < index ? start : phaseStart(steps, Math.max(0, start - 1)));
   };
-  /** The nearest move either side with reasoning the viewer may read. */
-  const reasoned = (direction: 1 | -1) => {
-    if (!steps) return;
-    for (
-      let i = index + direction;
-      i >= 0 && i < steps.length;
-      i += direction
-    ) {
-      if (steps[i].note) return goTo(i);
-    }
-  };
   const previousSection = () => {
     if (!steps) return;
     const start = steps.findIndex((s) => s.section === steps[index].section);
@@ -218,7 +205,6 @@ export function HistoryBar({ view }: { view: GameView }) {
 
   const step = steps[index] ?? steps[steps.length - 1];
   const rounds = [...new Set(steps.map((s) => s.round))];
-  const anyReasoning = steps.some((s) => s.note);
 
   return (
     <Paper withBorder p="sm">
@@ -256,24 +242,6 @@ export function HistoryBar({ view }: { view: GameView }) {
             <Control label="Next phase (shift →)" onClick={nextPhase}>
               <IconChevronsRight size={18} />
             </Control>
-            {anyReasoning && (
-              <>
-                <Control
-                  label="Previous move with reasoning"
-                  onClick={() => reasoned(-1)}
-                >
-                  <IconChevronLeft size={12} />
-                  <IconMessageChatbot size={16} />
-                </Control>
-                <Control
-                  label="Next move with reasoning"
-                  onClick={() => reasoned(1)}
-                >
-                  <IconMessageChatbot size={16} />
-                  <IconChevronRight size={12} />
-                </Control>
-              </>
-            )}
             <SegmentedControl
               size="xs"
               ml="xs"
@@ -438,9 +406,6 @@ function Section({
                         {step.events[0]}
                       </Text>
                     )}
-                    {!selected && step.note && (
-                      <IconMessageChatbot size={14} color="gray" />
-                    )}
                   </Group>
                 </UnstyledButton>
                 {selected && step.events.length > 0 && (
@@ -452,95 +417,12 @@ function Section({
                     ))}
                   </Stack>
                 )}
-                {selected && step.note && <Reasoning note={step.note} />}
               </Stack>
             );
           })}
         </Stack>
       </ScrollArea.Autosize>
     </Stack>
-  );
-}
-
-/** Why the player chose the move, as they explained it. */
-export function Reasoning({ note }: { note: MoveNote }) {
-  const [showOptions, setShowOptions] = useState(false);
-  return (
-    <Blockquote p="sm" mt={4} color="violet">
-      <Stack gap={6}>
-        {note.chosen && (
-          <Text size="sm" fw={600}>
-            {note.forced ? "No choice: " : "Chose "}
-            {note.chosen}
-          </Text>
-        )}
-        {note.talk && note.talk.length > 0 && (
-          <Stack gap={2}>
-            <Text size="xs" c="dimmed" fw={600}>
-              Table talk
-            </Text>
-            {note.talk.map((line, i) => (
-              <Text key={i} size="xs">
-                {line}
-              </Text>
-            ))}
-          </Stack>
-        )}
-        {note.fallback && (
-          <Text size="sm" c="orange">
-            The agent&apos;s own choice failed ({note.fallback}), so the
-            bot&apos;s top option was played.
-          </Text>
-        )}
-        {note.rationale && (
-          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-            {note.rationale}
-          </Text>
-        )}
-        {note.plan && (
-          <Text size="sm" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>
-            Plan: {note.plan}
-          </Text>
-        )}
-        {note.citations && note.citations.length > 0 && (
-          <Stack gap={2}>
-            <Text size="xs" c="dimmed" fw={600}>
-              Guides cited
-            </Text>
-            {note.citations.map((citation) => (
-              <Text key={citation} size="xs" c="dimmed">
-                {citation}
-              </Text>
-            ))}
-          </Stack>
-        )}
-        {note.options.length > 0 && (
-          <Group>
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              onClick={() => setShowOptions(!showOptions)}
-            >
-              {showOptions ? "Hide" : "Show"} the {note.options.length} options
-            </Button>
-          </Group>
-        )}
-        {showOptions && (
-          <Stack gap={2}>
-            {note.options.map((option) => (
-              <Text
-                key={option}
-                size="xs"
-                fw={option === note.chosen ? 700 : undefined}
-                c={option === note.chosen ? undefined : "dimmed"}
-              >
-                {option}
-              </Text>
-            ))}
-          </Stack>
-        )}
-      </Stack>
-    </Blockquote>
   );
 }
 

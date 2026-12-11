@@ -3,7 +3,6 @@ import { v4 as uuidv4 } from "uuid";
 import { generatePrettyUrlName } from "~/data/urlWords.server";
 import { victoryPoints } from "~/game/engine/control";
 import { GameAction } from "~/game/actions";
-import { MoveNote } from "~/game/history";
 import { GameState, Phase } from "~/game/types";
 import { FactionId, PlayerId } from "~/types";
 import { db } from "./config.server";
@@ -13,8 +12,6 @@ export type SavedGame = {
   id: string;
   urlName: string;
   draftId: string | null;
-  /** Every seat is an agent or bot, so their reasoning may be shown to all. */
-  botOnly: boolean;
   state: GameState;
 };
 
@@ -23,7 +20,6 @@ function toSavedGame(row: typeof games.$inferSelect): SavedGame {
     id: row.id,
     urlName: row.urlName,
     draftId: row.draftId,
-    botOnly: row.botOnly,
     state: JSON.parse(row.data as string) as GameState,
   };
 }
@@ -109,47 +105,23 @@ export type GameMove = {
   version: number;
   player: PlayerId;
   action: GameAction;
-  note?: MoveNote;
 };
 
-/**
- * Saves a new game that begins at `initial`. A game imported from elsewhere
- * passes the moves already played and the state they led to.
- */
-export async function createSavedGame(
-  initial: GameState,
-  draftId?: string,
-  played?: { moves: GameMove[]; state: GameState },
-  options: { botOnly?: boolean } = {},
-) {
+/** Saves a new game that begins at `initial`. */
+export async function createSavedGame(initial: GameState, draftId?: string) {
   const id = uuidv4().toString();
   const urlName = await uniqueUrlName();
-  const state = played?.state ?? initial;
-  db.transaction((tx) => {
-    tx.insert(games)
-      .values({
-        id,
-        urlName,
-        draftId: draftId ?? null,
-        data: JSON.stringify(state),
-        initialData: JSON.stringify(initial),
-        version: state.version,
-        isComplete: state.phase === "finished",
-        botOnly: options.botOnly ?? false,
-      })
-      .run();
-    for (const move of played?.moves ?? []) {
-      tx.insert(gameMoves)
-        .values({
-          gameId: id,
-          version: move.version,
-          player: move.player,
-          action: JSON.stringify(move.action),
-          note: move.note ? JSON.stringify(move.note) : null,
-        })
-        .run();
-    }
-  });
+  db.insert(games)
+    .values({
+      id,
+      urlName,
+      draftId: draftId ?? null,
+      data: JSON.stringify(initial),
+      initialData: JSON.stringify(initial),
+      version: initial.version,
+      isComplete: initial.phase === "finished",
+    })
+    .run();
   return { id, urlName };
 }
 
@@ -162,7 +134,7 @@ export function saveGame(
   id: string,
   state: GameState,
   previousVersion: number,
-  move: { player: PlayerId; action: GameAction; note?: MoveNote },
+  move: { player: PlayerId; action: GameAction },
 ): boolean {
   return db.transaction((tx) => {
     const result = tx
@@ -182,7 +154,6 @@ export function saveGame(
         version: state.version,
         player: move.player,
         action: JSON.stringify(move.action),
-        note: move.note ? JSON.stringify(move.note) : null,
       })
       .run();
     return true;
@@ -207,7 +178,6 @@ export function gameMovesSince(id: string, afterVersion: number) {
         version: row.version,
         player: row.player,
         action: JSON.parse(row.action) as GameAction,
-        note: row.note ? (JSON.parse(row.note) as MoveNote) : undefined,
       }),
     );
 }

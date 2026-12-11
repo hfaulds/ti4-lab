@@ -4,7 +4,7 @@
  */
 import { PlayerId } from "~/types";
 import { isShip, isStructure, technologiesById, UNIT_NAMES, UnitType } from "../../data";
-import { findPayment } from "../../agent/payment";
+import { findPayment } from "../payment";
 import { GameState, SystemKey } from "../../types";
 import {
   adjacentSystems,

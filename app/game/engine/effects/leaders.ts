@@ -13,7 +13,7 @@ import {
   UNIT_NAMES,
   UnitType,
 } from "../../data";
-import { findPayment } from "../../agent/payment";
+import { findPayment } from "../payment";
 import { GameState, SystemKey, SystemState } from "../../types";
 import {
   adjacentSystems,

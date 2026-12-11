@@ -8,34 +8,11 @@ import { GameAction } from "./actions";
 import { applyAction } from "./engine";
 import { GameState, LogEntry, Phase } from "./types";
 
-/** Why an agent chose a move, from the decision it was asked to make. */
-export type MoveNote = {
-  /** The option taken, as it was put to the agent. */
-  chosen: string;
-  rationale: string;
-  /** The agent's running plan once it had decided. */
-  plan?: string;
-  /** Every option the agent was offered. */
-  options: string[];
-  /** Why the agent's choice was not used, if the bot's top option was played instead. */
-  fallback?: string;
-  /** Only one move was on offer; the rationale says why. */
-  forced?: boolean;
-  /** Strategy guide passages the agent cited, as readable labels. */
-  citations?: string[];
-  /**
-   * What was said and agreed at the table with this move: messages and deal
-   * changes. A note carrying only talk has an empty choice.
-   */
-  talk?: string[];
-};
-
 export type RecordedMove = {
   /** The game's version once the move was applied. */
   version: number;
   player: PlayerId;
   action: GameAction;
-  note?: MoveNote;
 };
 
 /** One point in a game's history, as the timeline lists it. */
@@ -51,8 +28,6 @@ export type HistoryStep = {
    * starting state, the log it began with.
    */
   events: string[];
-  /** Why the player chose the move, if they said, and the viewer may read it. */
-  note?: MoveNote;
   /**
    * The version of the first step of the action this move was part of, so
    * moves made while resolving someone's action (secondaries of a strategy
@@ -110,17 +85,8 @@ export class GameHistory {
     return this.states[version - this.states[0].version];
   }
 
-  /**
-   * Every point of the game, from the start to the latest move. A move's
-   * note can mention its player's hidden cards, so only they read it until
-   * everything is revealed, or notes are revealed on their own (in games
-   * with no human players).
-   */
-  timeline(
-    viewer: PlayerId | undefined,
-    revealAll: boolean,
-    revealNotes = revealAll,
-  ): HistoryStep[] {
+  /** Every point of the game, from the start to the latest move. */
+  timeline(viewer: PlayerId | undefined, revealAll: boolean): HistoryStep[] {
     const readable = (entry: LogEntry) =>
       revealAll ||
       !entry.visibleTo ||
@@ -148,10 +114,6 @@ export class GameHistory {
         action: move?.action.type,
         section,
         turn: previous?.activePlayer,
-        note:
-          move?.note && (revealNotes || move.player === viewer)
-            ? move.note
-            : undefined,
         events: state.log
           .filter((entry) => entry.id > after && readable(entry))
           .map((entry) => entry.text),

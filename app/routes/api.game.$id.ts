@@ -2,7 +2,6 @@ import { ActionFunctionArgs, data, LoaderFunctionArgs } from "react-router";
 import { gameByUrlName, saveGame } from "~/drizzle/game.server";
 import { GameAction } from "~/game/actions";
 import { applyAction } from "~/game/engine";
-import { MoveNote } from "~/game/history";
 import { historyOf } from "~/game/history.server";
 import { viewFor } from "~/game/view";
 import { broadcastGameUpdate } from "~/websocket/broadcast.server";
@@ -13,37 +12,6 @@ function parseInteger(value: unknown) {
   if (value === null || value === undefined || value === "") return undefined;
   const player = Number(value);
   return Number.isInteger(player) ? player : undefined;
-}
-
-/** Longest note kept with a move, in characters. */
-const MAX_NOTE_LENGTH = 20000;
-
-/** A note saying why the move was chosen, if the request has a sound one. */
-function parseNote(value: unknown): MoveNote | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const note = value as Record<string, unknown>;
-  const text = (field: unknown) => typeof field === "string";
-  if (
-    !text(note.chosen) ||
-    !text(note.rationale) ||
-    (note.plan !== undefined && !text(note.plan)) ||
-    (note.fallback !== undefined && !text(note.fallback)) ||
-    !Array.isArray(note.options) ||
-    !note.options.every(text) ||
-    (note.talk !== undefined &&
-      (!Array.isArray(note.talk) || !note.talk.every(text))) ||
-    JSON.stringify(note).length > MAX_NOTE_LENGTH
-  ) {
-    return undefined;
-  }
-  return {
-    chosen: note.chosen as string,
-    rationale: note.rationale as string,
-    plan: note.plan as string | undefined,
-    options: note.options as string[],
-    fallback: note.fallback as string | undefined,
-    talk: note.talk as string[] | undefined,
-  };
 }
 
 /**
@@ -74,15 +42,11 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   });
 }
 
-/**
- * Applies one player's action to the game, keeping the player's note on why
- * they chose it, if they sent one.
- */
+/** Applies one player's action to the game. */
 export async function action({ request, params }: ActionFunctionArgs) {
   const body = (await request.json()) as {
     player?: number;
     action?: GameAction;
-    note?: unknown;
   };
   const player = parseInteger(body.player);
   if (player === undefined || !body.action?.type) {
@@ -127,7 +91,6 @@ export async function action({ request, params }: ActionFunctionArgs) {
       saveGame(game.id, result.state, game.state.version, {
         player,
         action: body.action,
-        note: parseNote(body.note),
       })
     ) {
       broadcastGameUpdate(game.id, result.state);

@@ -199,9 +199,6 @@ export const games = sqliteTable(
     isComplete: integer("isComplete", { mode: "boolean" })
       .notNull()
       .default(false),
-    // Every seat is played by an agent or bot, so nothing at the table
-    // needs hiding from spectators for the sake of a human player.
-    botOnly: integer("botOnly", { mode: "boolean" }).notNull().default(false),
     createdAt: text("createdAt")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -226,8 +223,6 @@ export const gameMoves = sqliteTable(
     player: integer("player").notNull(),
     // JSON-serialised GameAction
     action: text("action").notNull(),
-    // JSON-serialised MoveNote: why an agent chose the move, if one did.
-    note: text("note"),
     createdAt: text("createdAt")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

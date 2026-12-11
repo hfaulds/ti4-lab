@@ -5,7 +5,7 @@
 import { PlayerId } from "~/types";
 import { isGroundForce, technologiesById } from "../../data";
 import { CombatRoll, EffectTargets, GameState, SystemKey } from "../../types";
-import { findPayment } from "../../agent/payment";
+import { findPayment } from "../payment";
 import {
   adjacentSystems,
   controlledPlanets,

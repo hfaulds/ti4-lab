@@ -1,17 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { scriptedMove } from "./agent/scriptedBot";
-import { setupFor } from "./agent/setups";
-import { play, testGame } from "./engine/testing";
+import { botMove, play, testGame } from "./engine/testing";
 import { GameHistory, RecordedMove } from "./history";
 import { GameState } from "./types";
 
 /** A bot game of `count` moves, with every state it passed through. */
 function botGame(count: number) {
-  let state = testGame({ seed: 4, ...setupFor(4) });
+  let state = testGame({ seed: 4 });
   const states: GameState[] = [state];
   const moves: RecordedMove[] = [];
   for (let i = 0; i < count; i++) {
-    const move = scriptedMove(state)!;
+    const move = botMove(state)!;
     state = play(state, move.player, move.action);
     states.push(state);
     moves.push({ ...move, version: state.version });
@@ -87,40 +85,5 @@ describe("game history", () => {
           s.section === secondary!.section && s.action === "STRATEGIC_ACTION",
       ),
     ).toBe(true);
-  });
-
-  test("a move's note is read by its player, or by anyone once revealed", () => {
-    const { states, moves } = botGame(20);
-    const noted = moves.map((move, i) =>
-      i === 10
-        ? {
-            ...move,
-            note: {
-              chosen: "A. Pass",
-              rationale: "Nothing better.",
-              options: ["A. Pass"],
-            },
-          }
-        : move,
-    );
-    const history = new GameHistory(states[0]);
-    history.extend(noted);
-    const player = noted[10].player;
-    const other = player === 0 ? 1 : 0;
-    expect(history.timeline(player, false)[11].note?.rationale).toBe(
-      "Nothing better.",
-    );
-    expect(history.timeline(other, false)[11].note).toBeUndefined();
-    expect(history.timeline(undefined, false)[11].note).toBeUndefined();
-    expect(history.timeline(undefined, true)[11].note?.rationale).toBe(
-      "Nothing better.",
-    );
-    // With no human players, notes are shown to everyone while hidden log
-    // entries stay hidden.
-    const notesOnly = history.timeline(undefined, false, true);
-    expect(notesOnly[11].note?.rationale).toBe("Nothing better.");
-    expect(notesOnly.map((s) => s.events)).toEqual(
-      history.timeline(undefined, false).map((s) => s.events),
-    );
   });
 });

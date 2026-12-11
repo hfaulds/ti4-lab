@@ -15,7 +15,7 @@ import {
   unitsById,
   UnitType,
 } from "../../data";
-import { findPayment } from "../../agent/payment";
+import { findPayment } from "../payment";
 import { GameState, SystemKey } from "../../types";
 import { agendaOutcomes, canVote, playerByName } from "../agenda";
 import {

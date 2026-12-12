@@ -54,6 +54,8 @@ import {
   technologyChoices,
 } from "./plans";
 import { DEFAULT_WEIGHTS, evaluate, unitWorth, Weights } from "./value";
+import { features } from "./net/features";
+import { Network, predictRaw } from "./net/mlp";
 
 export type ScorerOptions = {
   weights: Weights;
@@ -78,6 +80,10 @@ export type ScorerOptions = {
    * candidates' value: a second ply of lookahead. 0 looks one action ahead.
    */
   followUp: number;
+  /** A trained value network to judge positions with, in place of `evaluate`. */
+  network?: Network;
+  /** The network's share of the value when there is one; the rest is `evaluate`'s. */
+  netShare: number;
 };
 
 export const DEFAULT_SCORER: ScorerOptions = {
@@ -91,6 +97,7 @@ export const DEFAULT_SCORER: ScorerOptions = {
   cards: CARD_VALUES,
   attackOdds: MIN_ATTACK_ODDS,
   followUp: 0,
+  netShare: 1,
 };
 
 /** Steps a simulated tactical action may take before it is abandoned. */
@@ -184,12 +191,22 @@ export function scorerBot(
     cards: cardValues,
     attackOdds,
     followUp,
+    network,
+    netShare,
   } = {
     ...DEFAULT_SCORER,
     ...options,
   };
-  const value = (state: GameState, id: PlayerId) =>
-    evaluate(state, id, weights);
+  const value = (state: GameState, id: PlayerId) => {
+    if (!network || state.players[id].eliminated) {
+      return evaluate(state, id, weights);
+    }
+    // The network predicts final victory points; weigh them as `evaluate` does.
+    let learned = weights.vp * predictRaw(network, features(state, id));
+    if (state.winner !== undefined) learned += state.winner === id ? 1000 : -100;
+    if (netShare === 1) return learned;
+    return netShare * learned + (1 - netShare) * evaluate(state, id, weights);
+  };
 
   /** The candidate that scores best once applied, if any is legal. */
   function best(state: GameState, id: PlayerId, actions: GameAction[]) {

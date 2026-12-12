@@ -10,6 +10,7 @@ import { GameState } from "../types";
 import { DEFAULT_SCORER, ScorerOptions, scorerBot } from "../bots/scorer";
 import { DEFAULT_WEIGHTS, Weights } from "../bots/value";
 import { CARD_VALUES } from "../bots/plans";
+import { networkNamed } from "../bots/net/models";
 
 /**
  * A player the arena can seat. `decide` is asked for a move whenever the game
@@ -79,13 +80,20 @@ export function botNamed(name: string): Bot {
     const options: Partial<ScorerOptions> = {};
     for (const pair of overrides.split(",")) {
       const [key, raw] = pair.split("=");
+      if (key === "net") {
+        options.network = networkNamed(raw);
+        continue;
+      }
       const value = Number(raw);
       if (!Number.isFinite(value))
         throw new Error(`Bad scorer setting "${pair}".`);
       if (key in DEFAULT_WEIGHTS) weights[key as keyof Weights] = value;
-      else if (["targets", "attacks", "attackOdds", "followUp"].includes(key)) {
-        options[key as "targets" | "attacks" | "attackOdds" | "followUp"] =
-          value;
+      else if (
+        ["targets", "attacks", "attackOdds", "followUp", "netShare"].includes(key)
+      ) {
+        options[
+          key as "targets" | "attacks" | "attackOdds" | "followUp" | "netShare"
+        ] = value;
       } else if (key === "retreat" || key === "vote" || key === "trade")
         options[key] = value !== 0;
       else if (key in CARD_VALUES) {
@@ -97,7 +105,7 @@ export function botNamed(name: string): Bot {
         };
       } else {
         throw new Error(
-          `Unknown scorer setting "${key}". Settings: targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
+          `Unknown scorer setting "${key}". Settings: net (a model's name), netShare, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
         );
       }
     }

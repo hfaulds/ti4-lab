@@ -5,6 +5,7 @@
  */
 import { FactionId, PlayerId } from "~/types";
 import { GameAction } from "../actions";
+import { factionSetups } from "../data";
 import { ActionResult, applyAction } from "../engine";
 import { scoredObjectives, victoryPoints } from "../engine/control";
 import { openPrompts } from "../engine/helpers";
@@ -20,7 +21,15 @@ export type ArenaOptions = {
   maxMoves: number;
   /** Keep every move, so the game can be replayed. */
   saveMoves: boolean;
+  /**
+   * Which factions sit down: "test", the six test factions in rotation, or
+   * "all", six of the base game's seventeen drawn by the seed. Either way a
+   * seed's factions are the same in every rotation.
+   */
+  factions?: FactionPool;
 };
+
+export type FactionPool = "test" | "all";
 
 export const DEFAULT_OPTIONS: ArenaOptions = {
   victoryPoints: 10,
@@ -96,7 +105,30 @@ export function schedule(botNames: string[], seeds: number[]): GameJob[] {
 }
 
 /** Factions by seat for a seed; the same in every rotation, so only the bots move. */
-export function factionsFor(seed: number): FactionId[] {
+/** Every faction in the base game, which is what the arena plays. */
+export const BASE_FACTIONS: FactionId[] = [
+  ...new Set(
+    factionSetups.filter((s) => s.source === "base").map((s) => s.faction),
+  ),
+];
+
+export function factionsFor(seed: number, pool: FactionPool = "test"): FactionId[] {
+  if (pool === "all") {
+    // A seeded shuffle, so the seed alone decides who plays.
+    let s = (seed * 2654435761) | 0 || 1;
+    const random = () => {
+      s ^= s << 13;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      return (s >>> 0) / 4294967296;
+    };
+    const factions = [...BASE_FACTIONS];
+    for (let i = factions.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [factions[i], factions[j]] = [factions[j], factions[i]];
+    }
+    return factions.slice(0, TEST_FACTIONS.length);
+  }
   const shift = seed % TEST_FACTIONS.length;
   return [...TEST_FACTIONS.slice(shift), ...TEST_FACTIONS.slice(0, shift)];
 }
@@ -141,7 +173,7 @@ export async function playGame(
   observe?: (state: GameState, moves: number) => void,
 ): Promise<GameResult> {
   const started = performance.now();
-  const factions = factionsFor(job.seed);
+  const factions = factionsFor(job.seed, options.factions);
   let state = testGame({
     seed: job.seed,
     factions,

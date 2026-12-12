@@ -135,6 +135,62 @@ instead of trying every bundle through the engine. 70% of the remaining time
 is the engine's `applyAction` (immer copies, reaction windows); emptying the
 simulated log and turning off immer's auto-freeze made no difference.
 
+## Strategy-card values
+
+`yarn cards:record` played 1,200 games (all 17 base factions, 6 drawn per
+seed, seeds 20000–21199) with the v4 blend bot taking 25% of its picks at
+random: 58,556 picks, 14,462 random. `yarn cards:analyze` fits only the
+random picks, so a card's effect is not confused with why the bot chose it.
+Outcome: change in blended value (0.5 × v4 + 0.5 × evaluate/10) from the
+pick to the start of the next round; controls for pick order, faction and 19
+context features.
+
+Card effect relative to the average card (± se of the difference):
+
+| card | value a round on | VP that round | bot's own picks |
+| --- | --- | --- | --- |
+| leadership | +0.24 ± 0.05 | +0.01 ± 0.03 | 21% |
+| construction | +0.18 ± 0.03 | −0.06 ± 0.01 | 9% |
+| warfare | +0.15 ± 0.03 | −0.01 ± 0.02 | 3% |
+| trade | +0.11 ± 0.03 | +0.04 ± 0.02 | 16% |
+| technology | +0.10 ± 0.03 | −0.01 ± 0.02 | 19% |
+| imperial | −0.23 ± 0.04 | +0.20 ± 0.02 | 19% |
+| diplomacy | −0.25 ± 0.03 | −0.06 ± 0.02 | 3% |
+| politics | −0.29 ± 0.03 | −0.10 ± 0.01 | 11% |
+
+A trade good on the card is worth +0.15 ± 0.02. By round: warfare falls
+from +0.31 (rounds 1–2) to −0.02 (7+); construction rises +0.05 → +0.26;
+technology −0.05 → +0.16; politics −0.18 → −0.39.
+
+Held-out games (20%), mean squared error against position only: one value
+per card −2.65%; + card × round −2.74%; + card × context −2.95%; + card ×
+faction −2.96%. Context adds a little; faction adds nothing measurable
+(largest adjustment 0.02).
+
+Doubt: imperial gains the most VP that round yet scores worst on value, and
+by final VP and win rate (too noisy to rank: ± 0.05–0.09 VP) it is among the
+best. The value measure may undercount scored points against board
+position, which would teach the model to avoid imperial.
+
+Arena, against the v4 blend, seeds 1–150, all factions, 300 games:
+
+- `cards=v1` (value outcome): −0.19 ± 0.09 VP per seat; 13.2% wins against
+  20.1%. It ended with 7.7 planets against 6.3: the value measure rewards
+  board position over points, as the imperial result suggested.
+- `cards=v1-vp2` (`--outcome vp2`, VP gained over two rounds): +0.05 ± 0.09,
+  no difference. By VP the cards read sensibly: imperial goes from +0.02
+  (rounds 1–2) to +0.36 (7+); warfare +0.15 → −0.18; trade best early
+  (+0.17); diplomacy always weak (−0.10). Final-VP outcome agrees but is
+  noisier. Context improves held-out error 1.1%, faction nothing.
+
+The bot's fixed ranking already captures most of what picks are worth;
+which card is picked moves a round's VP by about ±0.2, so a better ranking
+is worth well under the 0.1–0.2 VP per seat these runs can see.
+
+(The first run printed ± 0.44 for every card: the intercept and the card
+indicators are collinear, so a card's own error is meaningless. It now
+reports the error of card − average card.)
+
 ## Observations
 
 - Bots often pass with 2–7 tactic tokens unspent. That looked like waste, but

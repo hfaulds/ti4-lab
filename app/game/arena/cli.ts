@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import {
   compare,
   ArenaOptions,
+  FactionPool,
   DEFAULT_OPTIONS,
   GameJob,
   GameResult,
@@ -38,6 +39,7 @@ const { values: args } = parseArgs({
     "max-moves": { type: "string", default: String(DEFAULT_OPTIONS.maxMoves) },
     "save-moves": { type: "boolean", default: false },
     "until-significant": { type: "boolean", default: false },
+    factions: { type: "string", default: "test" },
     "min-seeds": { type: "string", default: "10" },
     out: { type: "string", default: "arena-results" },
     list: { type: "boolean", default: false },
@@ -52,6 +54,13 @@ const { values: args } = parseArgs({
  * 2 se test at a fixed size gives.
  */
 const STOP_Z = 3.2;
+
+function factionPool(value: string): FactionPool {
+  if (value !== "test" && value !== "all") {
+    throw new Error('--factions must be "test" or "all".');
+  }
+  return value;
+}
 
 function int(name: string, value: string | undefined, min: number) {
   const n = Number(value);
@@ -220,7 +229,7 @@ async function main() {
     console.log(
       "yarn arena [--bots a,b] [--seeds N] [--first-seed S] [--workers W]\n" +
         "           [--vp 10] [--max-moves 20000] [--save-moves] [--out dir] [--list]\n" +
-        "           [--until-significant [--min-seeds 10]]\n\n" +
+        "           [--until-significant [--min-seeds 10]] [--factions test|all]\n\n" +
         "--until-significant stops once every comparison with the first bot is\n" +
         `${STOP_Z} standard errors from zero (checked after each seed, from --min-seeds\n` +
         "on), or else after --seeds seeds.",
@@ -247,6 +256,7 @@ async function main() {
     victoryPoints: int("vp", args.vp, 1),
     maxMoves: int("max-moves", args["max-moves"], 1),
     saveMoves: args["save-moves"]!,
+    factions: factionPool(args.factions!),
   };
   const jobs = schedule(botNames, seeds);
   const workers = args.workers

@@ -55,6 +55,9 @@ import {
 } from "./plans";
 import { DEFAULT_WEIGHTS, evaluate, unitWorth, Weights } from "./value";
 import { features } from "./net/features";
+import { CardModel, cardValue, contextOf } from "./cards/model";
+import { explorationPick } from "./cards/picks";
+import { strategyKind } from "../engine/strategic";
 import { Network, predictRaw } from "./net/mlp";
 
 export type ScorerOptions = {
@@ -84,6 +87,10 @@ export type ScorerOptions = {
   network?: Network;
   /** The network's share of the value when there is one; the rest is `evaluate`'s. */
   netShare: number;
+  /** Share of strategy card picks made at random, to learn what cards are worth. */
+  explorePicks: number;
+  /** Learned card values to pick strategy cards by, in place of the fixed ranking. */
+  cardModel?: CardModel;
 };
 
 export const DEFAULT_SCORER: ScorerOptions = {
@@ -98,6 +105,7 @@ export const DEFAULT_SCORER: ScorerOptions = {
   attackOdds: MIN_ATTACK_ODDS,
   followUp: 0,
   netShare: 1,
+  explorePicks: 0,
 };
 
 /** Steps a simulated tactical action may take before it is abandoned. */
@@ -193,6 +201,8 @@ export function scorerBot(
     followUp,
     network,
     netShare,
+    explorePicks,
+    cardModel,
   } = {
     ...DEFAULT_SCORER,
     ...options,
@@ -637,13 +647,26 @@ export function scorerBot(
         return react(state, seat) ?? baselineFor(state, seat);
       if (state.activePlayer !== seat) return undefined;
       if (state.phase === "strategy") {
+        const explored = explorationPick(state, seat, explorePicks);
+        if (explored) return { type: "PICK_STRATEGY_CARD", card: explored };
         const cards = availableStrategyCards(state);
+        const context = cardModel && contextOf(cardModel, features(state, seat));
+        const faction = state.players[seat].faction;
         return {
           type: "PICK_STRATEGY_CARD",
           card: cards
             .map((card) => ({
               card,
-              score: cardPreference(state, seat, card, cardValues),
+              score:
+                cardModel && context
+                  ? cardValue(
+                      cardModel,
+                      context,
+                      faction,
+                      strategyKind(card),
+                      state.strategyCardBonus[card] ?? 0,
+                    )
+                  : cardPreference(state, seat, card, cardValues),
             }))
             .sort((a, b) => b.score - a.score)[0].card,
         };

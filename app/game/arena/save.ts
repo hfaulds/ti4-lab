@@ -17,22 +17,24 @@ const { values } = parseArgs({
     bots: { type: "string", default: "scorer" },
     seed: { type: "string", default: "1" },
     vp: { type: "string", default: String(DEFAULT_OPTIONS.victoryPoints) },
+    factions: { type: "string", default: "test" },
   },
 });
 
 const seed = Number(values.seed);
 const victoryPoints = Number(values.vp);
 const names = values.bots!.split(/,(?![^,:]*=)/);
-const lineup = factionsFor(seed).map((_, seat) => names[seat % names.length]);
+const pool = values.factions === "all" ? "all" : "test";
+const lineup = factionsFor(seed, pool).map((_, seat) => names[seat % names.length]);
 
 console.log(`Playing seed ${seed}: ${lineup.join(", ")}`);
 const result = await playGame(
   { seed, rotation: 0, lineup },
-  { ...DEFAULT_OPTIONS, victoryPoints, saveMoves: true },
+  { ...DEFAULT_OPTIONS, victoryPoints, saveMoves: true, factions: pool },
 );
 
 // The same start the arena used, then every move replayed onto it.
-const initial = testGame({ seed, factions: factionsFor(seed), victoryPoints });
+const initial = testGame({ seed, factions: factionsFor(seed, pool), victoryPoints });
 const { id, urlName } = await createSavedGame(initial);
 let state = initial;
 for (const move of result.recorded!) {

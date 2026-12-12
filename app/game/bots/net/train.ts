@@ -11,10 +11,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { loadGames, ROW_WIDTH } from "./dataset";
+import { networkNamed } from "./models";
 import { FEATURE_COUNT, FEATURE_NAMES } from "./features";
 import {
   createNetwork,
   predict,
+  predictRaw,
   random,
   saveNetwork,
   standardise,
@@ -34,6 +36,8 @@ const { values } = parseArgs({
     validation: { type: "string", default: "0.15" },
     seed: { type: "string", default: "1" },
     horizon: { type: "string", default: "0" },
+    bootstrap: { type: "string" },
+    "bootstrap-share": { type: "string", default: "0.5" },
   },
 });
 if (!values.data || !values.out) {
@@ -62,9 +66,24 @@ const trainingSet = shuffled.slice(validationGames);
  * victory points. With a horizon of N, the hand-written value the same seat
  * had N samples later (or at its last sample): far less noisy than the
  * final score, and quicker to show what a move changed.
+ *
+ * With `--bootstrap MODEL`, the value N samples later is instead judged as a
+ * bot using that model would judge it: `bootstrap-share` of the model's
+ * prediction and the rest the hand-written value. Training each model on its
+ * predecessor's later values is temporal-difference learning.
  */
 const horizon = Number(values.horizon);
 const evaluateAt = FEATURE_NAMES.indexOf("evaluate");
+const teacher = values.bootstrap ? networkNamed(values.bootstrap) : undefined;
+const teacherShare = Number(values["bootstrap-share"]);
+if (teacher && horizon <= 0) throw new Error("--bootstrap needs a --horizon");
+/** The value of a raw row, as the target sees it. */
+function laterValue(rows: Float32Array, row: number) {
+  const handWritten = rows[row * ROW_WIDTH + evaluateAt];
+  if (!teacher) return handWritten;
+  const x = rows.subarray(row * ROW_WIDTH, row * ROW_WIDTH + FEATURE_COUNT);
+  return teacherShare * predictRaw(teacher, x) + (1 - teacherShare) * handWritten;
+}
 function targetsOf(rows: Float32Array) {
   const count = rows.length / ROW_WIDTH;
   const targets = new Float32Array(count);
@@ -82,7 +101,7 @@ function targetsOf(rows: Float32Array) {
   for (const list of bySeat.values()) {
     list.forEach((r, i) => {
       const later = list[Math.min(i + horizon, list.length - 1)];
-      targets[r] = rows[later * ROW_WIDTH + evaluateAt];
+      targets[r] = laterValue(rows, later);
     });
   }
   return targets;
@@ -233,6 +252,8 @@ writeFileSync(
       epochs: Number(values.epochs),
       learningRate: Number(values["learning-rate"]),
       horizon,
+      bootstrap: values.bootstrap,
+      bootstrapShare: values.bootstrap ? teacherShare : undefined,
       trainingGames: trainingSet.length,
       trainingPositions: count,
       ...result,

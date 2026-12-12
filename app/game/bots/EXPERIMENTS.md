@@ -75,6 +75,17 @@ Results are measured against the scorer with the hand-written value, over
 | v1 blended 25% / 50% with `evaluate` (`netShare`) | final VP | | −0.91 ± 0.31 / −1.03 ± 0.35 | still significantly worse |
 | v2-round: MLP 32-16 | `evaluate` one round later (`--horizon 25`) | 14.1 / 1.94 / 1.71 (`evaluate` units ÷ 10) | −0.51 ± 0.33 | not significant |
 | v2-round blended 50% | `evaluate` one round later | | +0.13 ± 0.31 | level with the scorer |
+| v3-td blended 50%: trained on v2-round's blended value a round later (`--bootstrap v2-round`) | bootstrapped | 13.5 / 1.99 / 1.58 | −0.08 ± 0.28 | level |
+| v2-2rounds blended 50% | `evaluate` two rounds later (`--horizon 50`) | 15.1 / 3.92 / 3.27 | −0.14 ± 0.37 | level |
+| v4-td-large: MLP 64-32, bootstrapped from v3-td; 787 games (193 scorer + 594 v2-round-blend), 1M positions | bootstrapped | — / 1.84 / 1.36 | blended 50%: +0.17 ± 0.25; alone: +0.00 ± 0.26 (72 games) | level; the first network to hold level without `evaluate` in the blend. Takes more planets (7.6 vs 6.8 a game) |
+| v5-pure: MLP 64-32, trained only on v4-td-large's own value a round later (`--bootstrap-share 1`), same data | bootstrapped, no `evaluate` | 11.2 / 2.22 / 1.35 | alone: −0.14 ± 0.26; v4 alone in the same run −0.31 ± 0.26 (72 games) | level. v4 alone measured +0.00 and −0.31 in two runs: differences under ~0.3 VP are noise at this size |
+| v6: MLP 64-32 from v5-pure, all 1,193 games (1.5M positions) | bootstrapped, no `evaluate` | 10.9 / 2.67 / 1.30 | alone: **−0.34 ± 0.11 (300 games)** | significantly worse: more planets (7.7 vs 6.9) and activations, fewer objectives, behind from round 3 (1.47 vs 1.72 VP). Without `evaluate` in the target, generations drift towards expansion for its own sake |
+| **v4-td-large blended 50%, retested** | bootstrapped | | **+0.42 ± 0.09 (300 games, paired by seed)** | **significantly better**: wins 18.9% of seats to the scorer's 14.4%; more planets (7.8 vs 6.9) and objectives (5.42 vs 5.18), ahead from round 6. The first network to beat the hand-written value. The 72-game estimate (+0.17 ± 0.25) was right in sign but couldn't show it |
+
+The networks do change the bot's play: over one replayed scorer game (149
+turns), v2-round alone picks the scorer's move 72% of the time, blended
+50% 83%, v3-td blended 80%, and v1 56%. Level results mean the changed
+decisions are no better or worse on average, not that nothing changed.
 
 What went wrong with final VP as the target: the network predicts outcomes
 well across positions (78% of same-moment seat pairs ordered right, against
@@ -89,7 +100,35 @@ less noisy and shows a move's effect quickly, which is enough to match the
 scorer; the next steps are to bootstrap from the model's own later values
 (temporal-difference learning) and to record games played by it.
 
+## Arena statistics
+
+Comparisons are paired by seed (`compare` in `arena.ts`): a seed's
+rotations play the same map and factions with the bots swapped, so
+averaging within a seed first cancels faction and chair strength. On the
+300-game v6 run that cut the variance 1.65×: ±0.086 instead of ±0.110.
+
+`--until-significant` stops once every comparison with the first bot is 3.2
+standard errors from zero, checked after each seed from `--min-seeds` (10)
+on. Simulated over 10–150 seeds: equal bots are wrongly declared different
+4% of the time; real differences of 0.5 VP settle in about 40 seeds (80
+games for two bots), 0.3 VP in about 90 (73% detected within 150), 0.2 VP
+is detected only a third of the time.
+
+Checked by rerunning the v4 blend against the scorer on fresh seeds (from
+2000): stopped after 26 seeds (52 games) at +0.68 ± 0.18, confirming the
+300-game result. A run that stops early overstates the size of a
+difference (it stops on a high), so take sizes from fixed-size runs.
+
 ## Speed
+
+Engine, December 12: reaction windows gathered everything every player
+held (every unit's abilities, every legendary planet) after nearly every
+move, through immer's proxies, then kept what could respond: 54% of an
+all-scorer game. Each window now has an index, built once, of the kinds of
+reaction with an effect in it and the unit types whose abilities do, and
+only those are gathered; `unitFor` caches its answers. An all-scorer game:
+18.8 s → 8.6 s (2.2×); three mixed games (baseline, passive, scorer, the v4
+network) 30.3 s → 14.7 s. Every move of all four games is unchanged.
 
 All-scorer game: 44 s → 31 s by estimating production inside simulations
 instead of trying every bundle through the engine. 70% of the remaining time

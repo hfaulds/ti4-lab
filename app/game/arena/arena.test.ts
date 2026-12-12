@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playGame, schedule, summarize } from "./arena";
+import { compare, GameResult, playGame, schedule, summarize } from "./arena";
 import { bots } from "./bots";
 
 describe("schedule", () => {
@@ -80,7 +80,35 @@ describe("summarize", () => {
     expect(summary.bots.map((b) => b.seats)).toEqual([6, 6]);
     expect(summary.bots.reduce((n, b) => n + b.wins, 0)).toBe(2);
     expect(summary.comparisons).toEqual([
-      expect.objectContaining({ a: "baseline", b: "passive", games: 2 }),
+      expect.objectContaining({
+        a: "baseline",
+        b: "passive",
+        games: 2,
+        seeds: 1,
+      }),
     ]);
+  });
+});
+
+describe("compare", () => {
+  /** A finished two-bot game where each bot's seats scored the given points. */
+  const game = (seed: number, a: number, b: number) =>
+    ({
+      seed,
+      rotation: 0,
+      lineup: ["a", "b"],
+      seats: [
+        { bot: "a", vp: a },
+        { bot: "b", vp: b },
+      ],
+    }) as unknown as GameResult;
+
+  it("averages each seed's rotations before comparing across seeds", () => {
+    // Seed 1 favours whoever holds its strong chair: +4 and −2 average to +1.
+    const games = [game(1, 6, 2), game(1, 3, 5), game(2, 4, 3), game(2, 4, 3)];
+    const c = compare(games, "a", "b");
+    expect(c).toMatchObject({ games: 4, seeds: 2, vpDiff: 1 });
+    // Both seeds differ by exactly 1, so the seeds agree perfectly.
+    expect(c.stdErr).toBe(0);
   });
 });

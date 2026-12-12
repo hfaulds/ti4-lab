@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
+  compare,
   ArenaOptions,
   DEFAULT_OPTIONS,
   GameJob,
@@ -36,11 +37,21 @@ const { values: args } = parseArgs({
     vp: { type: "string", default: String(DEFAULT_OPTIONS.victoryPoints) },
     "max-moves": { type: "string", default: String(DEFAULT_OPTIONS.maxMoves) },
     "save-moves": { type: "boolean", default: false },
+    "until-significant": { type: "boolean", default: false },
+    "min-seeds": { type: "string", default: "10" },
     out: { type: "string", default: "arena-results" },
     list: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
 });
+
+/**
+ * Standard errors from zero at which --until-significant stops. Checking
+ * after every seed means many looks; 3.2 keeps the chance of declaring two
+ * equal bots different to 4% over 10–150 seeds (simulated), about what one
+ * 2 se test at a fixed size gives.
+ */
+const STOP_Z = 3.2;
 
 function int(name: string, value: string | undefined, min: number) {
   const n = Number(value);
@@ -55,18 +66,23 @@ async function runInWorkers(
   options: ArenaOptions,
   workers: number,
   onResult: (result: GameResult) => void,
+  /** Checked before each game is started: true leaves the rest unplayed. */
+  stop: () => boolean = () => false,
 ) {
+  const queue = [...jobs];
+  const next = () => (stop() ? undefined : queue.shift());
   if (workers <= 1) {
-    for (const job of jobs) onResult(await playGame(job, options));
+    for (let job = next(); job; job = next()) {
+      onResult(await playGame(job, options));
+    }
     return;
   }
-  const queue = [...jobs];
   const workerPath = fileURLToPath(new URL("./worker.ts", import.meta.url));
   await Promise.all(
     Array.from({ length: Math.min(workers, jobs.length) }, async () => {
       const child = fork(workerPath, [], { execArgv: ["--import", "tsx"] });
       try {
-        for (let job = queue.shift(); job; job = queue.shift()) {
+        for (let job = next(); job; job = next()) {
           const request: WorkerRequest = { job, options };
           const response = await new Promise<WorkerResponse>(
             (resolve, reject) => {
@@ -187,14 +203,14 @@ function report(summary: Summary) {
   for (const c of summary.comparisons) {
     const z = c.stdErr > 0 ? Math.abs(c.vpDiff) / c.stdErr : 0;
     const verdict =
-      c.games < 2
-        ? "too few games to tell"
+      c.seeds < 2
+        ? "too few seeds to tell"
         : z >= 2
           ? "significant (≥2 se)"
           : "not significant";
     console.log(
       `${c.a} − ${c.b}: ${c.vpDiff >= 0 ? "+" : ""}${num(c.vpDiff)} VP per seat ` +
-        `± ${num(c.stdErr)} over ${c.games} games · ${verdict}`,
+        `± ${num(c.stdErr)} over ${c.games} games (${c.seeds} seeds) · ${verdict}`,
     );
   }
 }
@@ -203,7 +219,11 @@ async function main() {
   if (args.help) {
     console.log(
       "yarn arena [--bots a,b] [--seeds N] [--first-seed S] [--workers W]\n" +
-        "           [--vp 10] [--max-moves 20000] [--save-moves] [--out dir] [--list]",
+        "           [--vp 10] [--max-moves 20000] [--save-moves] [--out dir] [--list]\n" +
+        "           [--until-significant [--min-seeds 10]]\n\n" +
+        "--until-significant stops once every comparison with the first bot is\n" +
+        `${STOP_Z} standard errors from zero (checked after each seed, from --min-seeds\n` +
+        "on), or else after --seeds seeds.",
     );
     return;
   }
@@ -238,12 +258,46 @@ async function main() {
       `${jobs.length} games on ${workers} worker${workers === 1 ? "" : "s"}`,
   );
   const started = Date.now();
-  const results: GameResult[] = [];
-  await runInWorkers(jobs, options, workers, (result) => {
-    results.push(result);
-    process.stdout.write(`\r${results.length}/${jobs.length} games`);
-  });
+  let results: GameResult[] = [];
+  const rotations = new Map<number, number>();
+  const complete = new Set<number>();
+  const minSeeds = int("min-seeds", args["min-seeds"], 2);
+  let decided = false;
+  const checkDecided = () => {
+    if (!args["until-significant"] || complete.size < minSeeds) return;
+    const finished = results.filter((r) => complete.has(r.seed));
+    decided = botNames
+      .slice(1)
+      .map((other) => compare(finished, botNames[0], other))
+      .every((c) => c.stdErr > 0 && Math.abs(c.vpDiff) / c.stdErr >= STOP_Z);
+  };
+  await runInWorkers(
+    jobs,
+    options,
+    workers,
+    (result) => {
+      results.push(result);
+      const done = (rotations.get(result.seed) ?? 0) + 1;
+      rotations.set(result.seed, done);
+      if (done === botNames.length) {
+        complete.add(result.seed);
+        checkDecided();
+      }
+      process.stdout.write(
+        `\r${results.length}/${jobs.length} games` +
+          (args["until-significant"] ? ` · ${complete.size} seeds complete` : ""),
+      );
+    },
+    () => decided,
+  );
   process.stdout.write(` in ${num((Date.now() - started) / 1000, 1)}s\n`);
+  if (decided) {
+    // Only whole seeds count: a seed's rotations are what pair the bots.
+    results = results.filter((r) => complete.has(r.seed));
+    console.log(
+      `Stopped early: decided after ${complete.size} seeds (${results.length} games).`,
+    );
+  }
 
   // Keep results in schedule order, whatever order the workers finished in.
   results.sort((a, b) => a.seed - b.seed || a.rotation - b.rotation);

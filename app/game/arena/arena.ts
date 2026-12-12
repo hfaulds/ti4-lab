@@ -96,7 +96,7 @@ export function schedule(botNames: string[], seeds: number[]): GameJob[] {
 }
 
 /** Factions by seat for a seed; the same in every rotation, so only the bots move. */
-function factionsFor(seed: number): FactionId[] {
+export function factionsFor(seed: number): FactionId[] {
   const shift = seed % TEST_FACTIONS.length;
   return [...TEST_FACTIONS.slice(shift), ...TEST_FACTIONS.slice(0, shift)];
 }

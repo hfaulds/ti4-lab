@@ -15,6 +15,7 @@
     "typecheck": "react-router typegen && tsc",
     "test": "vitest",
     "arena": "tsx ./app/game/arena/cli.ts",
+    "arena:save": "tsx --env-file=.env ./app/game/arena/save.ts",
     "sync-voices": "node sync-voices-wrangler.js"
   },
   "dependencies": {

@@ -126,7 +126,12 @@ export function canPlayActionCards(state: GameState, id: PlayerId) {
  * Faction abilities, technologies, unit abilities and laws a player owns,
  * by id. Faction abilities are left out while the player is silenced.
  */
-export function ownedAbilities(state: GameState, id: PlayerId): string[] {
+export function ownedAbilities(
+  state: GameState,
+  id: PlayerId,
+  /** The unit types whose abilities to include: all of them unless only some could be used. */
+  unitTypes: Iterable<UnitType> = UNIT_TYPES,
+): string[] {
   const player = state.players[id];
   const owned: string[] = [];
   if (!isSilenced(state, id)) {
@@ -135,7 +140,7 @@ export function ownedAbilities(state: GameState, id: PlayerId): string[] {
     );
   }
   owned.push(...player.technologies);
-  for (const type of UNIT_TYPES) {
+  for (const type of unitTypes) {
     const unit = unitOf(state, id, type);
     if (unit?.ability) owned.push(unit.id);
   }
@@ -199,29 +204,84 @@ function holds(state: GameState, id: PlayerId, reaction: Reaction) {
   }
 }
 
-/** Everything a player holds that could be used in some way. */
-function everythingHeld(state: GameState, id: PlayerId): Reaction[] {
+/** The effect table each kind of reaction is looked up in. */
+const EFFECT_TABLES = {
+  actionCard: "actionCards",
+  ability: "abilities",
+  promissoryNote: "notes",
+  leader: "leaders",
+  relic: "relics",
+  exploration: "explorations",
+  planet: "planets",
+} as const satisfies Record<Reaction["kind"], keyof ReturnType<typeof effects>>;
+
+/** What can respond in one window: the kinds with any effect there, and the unit types whose abilities can. */
+type WindowIndex = { kinds: Set<Reaction["kind"]>; unitTypes: UnitType[] };
+const windowIndexes = new Map<WindowId, WindowIndex>();
+
+function windowIndex(window: WindowId): WindowIndex {
+  let index = windowIndexes.get(window);
+  if (index) return index;
+  const kinds = new Set<Reaction["kind"]>();
+  const unitTypes = new Set<UnitType>();
+  for (const [kind, table] of Object.entries(EFFECT_TABLES) as [
+    Reaction["kind"],
+    keyof ReturnType<typeof effects>,
+  ][]) {
+    for (const [id, effect] of Object.entries(effects()[table])) {
+      if (!effect.windows?.includes(window)) continue;
+      kinds.add(kind);
+      if (kind === "ability" && unitsById[id]) unitTypes.add(unitsById[id].type);
+    }
+  }
+  // In the usual order of unit types, so abilities are listed as they always were.
+  index = { kinds, unitTypes: UNIT_TYPES.filter((type) => unitTypes.has(type)) };
+  windowIndexes.set(window, index);
+  return index;
+}
+
+/**
+ * Everything a player holds that could be used in some way. Given a
+ * window's index, kinds that cannot respond in that window are not
+ * gathered: reaction windows open after nearly every move, and gathering
+ * everything (every unit's abilities, every legendary planet) was most of
+ * the engine's time. What is gathered keeps its order either way.
+ */
+function everythingHeld(state: GameState, id: PlayerId, only?: WindowIndex): Reaction[] {
   const player = state.players[id];
-  const cards = canPlayActionCards(state, id)
-    ? player.actionCards.map((card): Reaction => ({ kind: "actionCard", id: card }))
-    : [];
+  const wanted = (kind: Reaction["kind"]) => !only || only.kinds.has(kind);
+  const cards =
+    wanted("actionCard") && canPlayActionCards(state, id)
+      ? player.actionCards.map((card): Reaction => ({ kind: "actionCard", id: card }))
+      : [];
   return [
     ...cards,
-    ...ownedAbilities(state, id).map((ability): Reaction => ({
+    ...(wanted("ability")
+      ? ownedAbilities(state, id, only ? only.unitTypes : UNIT_TYPES)
+      : []
+    ).map((ability): Reaction => ({
       kind: "ability",
       id: ability,
     })),
-    ...player.promissoryNotes
+    ...(wanted("promissoryNote") ? player.promissoryNotes : [])
       .filter((note) => note.owner !== id)
       .map((note): Reaction => ({
         kind: "promissoryNote",
         id: note.id,
         owner: note.owner,
       })),
-    ...usableLeaders(state, id).map((leader): Reaction => ({ kind: "leader", id: leader })),
-    ...player.relics.map((relic): Reaction => ({ kind: "relic", id: relic })),
-    ...heldExplorations(state, id).map((card): Reaction => ({ kind: "exploration", id: card })),
-    ...legendaryPlanets(state, id).map((planet): Reaction => ({ kind: "planet", id: planet })),
+    ...(wanted("leader") ? usableLeaders(state, id) : []).map(
+      (leader): Reaction => ({ kind: "leader", id: leader }),
+    ),
+    ...(wanted("relic") ? player.relics : []).map(
+      (relic): Reaction => ({ kind: "relic", id: relic }),
+    ),
+    ...(wanted("exploration") ? heldExplorations(state, id) : []).map(
+      (card): Reaction => ({ kind: "exploration", id: card }),
+    ),
+    ...(wanted("planet") ? legendaryPlanets(state, id) : []).map(
+      (planet): Reaction => ({ kind: "planet", id: planet }),
+    ),
   ];
 }
 
@@ -259,7 +319,7 @@ export function reactionsFor(
 ): Reaction[] {
   if (state.players[id].eliminated) return [];
   const seen = new Set<string>();
-  return everythingHeld(state, id).filter((reaction) => {
+  return everythingHeld(state, id, windowIndex(window)).filter((reaction) => {
     const effect = effectFor(reaction);
     if (!effect?.windows?.includes(window)) return false;
     // Copies of the same card are one option.

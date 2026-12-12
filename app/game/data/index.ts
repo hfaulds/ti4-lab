@@ -189,13 +189,32 @@ const genericUnit = (type: UnitType, expansions: Expansion[]) =>
       isEnabled(u.source, expansions),
   );
 
+/** `unitFor`'s answers, by its arguments; units are looked up constantly and change rarely. */
+const unitCache = new Map<string, UnitData | undefined>();
+const UNIT_CACHE_LIMIT = 50_000;
+
 /**
  * The version of a unit type a player is currently fielding, taking their
  * faction's unique units and the unit upgrades they own into account.
  * Returns undefined when the unit is unavailable (a war sun without the
- * technology, or a mech without Prophecy of Kings).
+ * technology, or a mech without Prophecy of Kings). Cached, as it depends
+ * only on its arguments.
  */
 export function unitFor(
+  faction: FactionId,
+  type: UnitType,
+  ownedTechnologies: string[],
+  expansions: Expansion[],
+): UnitData | undefined {
+  const key = `${faction}|${type}|${ownedTechnologies.join(",")}|${expansions.join(",")}`;
+  if (unitCache.has(key)) return unitCache.get(key);
+  const unit = findUnit(faction, type, ownedTechnologies, expansions);
+  if (unitCache.size >= UNIT_CACHE_LIMIT) unitCache.clear();
+  unitCache.set(key, unit);
+  return unit;
+}
+
+function findUnit(
   faction: FactionId,
   type: UnitType,
   ownedTechnologies: string[],

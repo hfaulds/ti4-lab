@@ -1,0 +1,191 @@
+import { describe, expect, it } from "vitest";
+import { produce as immer } from "immer";
+import { playGame, waitingOn } from "../arena/arena";
+import { adjacentSystems, neighborsOf } from "../engine/board";
+import { applyAction } from "../engine";
+import { openPrompts, totalTokens } from "../engine/helpers";
+import { botMove, play, testGame } from "../engine/testing";
+import { GameState } from "../types";
+import {
+  landingTargets,
+  movementFor,
+  poolsAfterGaining,
+  tacticalTargets,
+} from "./plans";
+import { scorerBot } from "./scorer";
+import { evaluate } from "./value";
+
+/** Plays baseline moves until the active player starts an action-phase turn. */
+function toActionTurn(state: GameState): GameState {
+  let current = state;
+  while (
+    !(
+      current.phase === "action" &&
+      !current.tactical &&
+      openPrompts(current).length === 0 &&
+      current.actionsThisTurn === 0
+    )
+  ) {
+    const move = botMove(current)!;
+    current = play(current, move.player, move.action);
+  }
+  return current;
+}
+
+describe("plans", () => {
+  it("moves ground forces towards planets it can take", () => {
+    const state = toActionTurn(testGame({ seed: 1 }));
+    const id = state.activePlayer!;
+    const target = tacticalTargets(state, id, 8).find(
+      (key) => landingTargets(state, id, key).length > 0,
+    )!;
+    const activated = play(state, id, {
+      type: "ACTIVATE_SYSTEM",
+      system: target,
+    });
+
+    const move = movementFor(activated, id);
+    expect(move.type).toBe("MOVE_SHIPS");
+    if (move.type !== "MOVE_SHIPS") return;
+    expect(move.moves.length).toBeGreaterThan(0);
+    expect(move.cargo.length).toBeGreaterThan(0);
+    expect(applyAction(activated, id, move).ok).toBe(true);
+  });
+
+  it("adds gained command tokens without exceeding the supply", () => {
+    const state = testGame({ seed: 1 });
+    const player = state.players[0];
+    const pools = poolsAfterGaining(state, 0, 2);
+    expect(pools.tactic + pools.fleet + pools.strategy).toBe(
+      totalTokens(player) + 2,
+    );
+  });
+});
+
+describe("attacks", () => {
+  it("sends a fleet against a weaker one, fighters riding as cargo", () => {
+    const start = toActionTurn(testGame({ seed: 1 }));
+    const id = start.activePlayer!;
+    const enemy = start.seating.find((other) => other !== id)!;
+    const home = start.players[id].home;
+    const target = adjacentSystems(start, home).find(
+      (key) => start.systems[key].planets.length === 0,
+    )!;
+    const state = immer(start, (draft) => {
+      draft.systems[target].space[enemy] = { destroyer: { count: 1, damaged: 0 } };
+      draft.systems[home].space[id].fighter = { count: 2, damaged: 0 };
+    });
+    expect(tacticalTargets(state, id, 8)).toContain(target);
+
+    const activated = play(state, id, { type: "ACTIVATE_SYSTEM", system: target });
+    const move = movementFor(activated, id);
+    if (move.type !== "MOVE_SHIPS") throw new Error(move.type);
+    expect(move.moves.some((m) => m.ships.fighter)).toBe(false);
+    expect(move.cargo.some((c) => c.units.fighter)).toBe(true);
+    expect(applyAction(activated, id, move).ok).toBe(true);
+  });
+});
+
+describe("value", () => {
+  it("values a planet gained", () => {
+    const state = toActionTurn(testGame({ seed: 1 }));
+    const id = state.activePlayer!;
+    const unowned = Object.values(state.planets).find(
+      (p) => p.controller === undefined,
+    )!;
+    const richer = {
+      ...state,
+      planets: {
+        ...state.planets,
+        [unowned.name]: { ...unowned, controller: id },
+      },
+    };
+    expect(evaluate(richer, id)).toBeGreaterThan(evaluate(state, id));
+  });
+});
+
+describe("trading", () => {
+  /** An action-phase turn where the active player and a neighbour both hold commodities. */
+  function withCommodities() {
+    const start = toActionTurn(testGame({ seed: 1 }));
+    const id = start.activePlayer!;
+    const partner = start.seating.find((other) => other !== id)!;
+    // A destroyer next to the partner's home makes them neighbours.
+    const near = adjacentSystems(start, start.players[partner].home)[0];
+    const state = immer(start, (draft) => {
+      draft.systems[near].space[id] = { destroyer: { count: 1, damaged: 0 } };
+      draft.players[id].commodities = 2;
+      draft.players[partner].commodities = 2;
+    });
+    expect(neighborsOf(state, id)).toContain(partner);
+    return { id, partner, state };
+  }
+
+  it("waits on the player an offer is made to", () => {
+    const { state, id, partner } = withCommodities();
+    const proposed = play(state, id, {
+      type: "PROPOSE_TRANSACTION",
+      to: partner,
+      give: {},
+      receive: {},
+    });
+    expect(waitingOn(proposed)).toBe(partner);
+  });
+
+  it("offers a commodity swap that the partner accepts", async () => {
+    const { state, id } = withCommodities();
+    const bot = scorerBot("trader", "test");
+    const offer = await bot.decide(state, id);
+    expect(offer).toMatchObject({
+      type: "PROPOSE_TRANSACTION",
+      give: { commodities: 2 },
+      receive: { commodities: 2 },
+    });
+    if (offer?.type !== "PROPOSE_TRANSACTION") return;
+    const proposed = play(state, id, offer);
+    expect(await bot.decide(proposed, offer.to)).toMatchObject({
+      type: "ANSWER_TRANSACTION",
+      accept: true,
+    });
+  });
+
+  it("declines every offer when trading is off", async () => {
+    const { state, id, partner } = withCommodities();
+    const proposed = play(state, id, {
+      type: "PROPOSE_TRANSACTION",
+      to: partner,
+      give: { commodities: 2 },
+      receive: { commodities: 2 },
+    });
+    const bot = scorerBot("loner", "test", { trade: false });
+    expect(await bot.decide(proposed, partner)).toMatchObject({
+      type: "ANSWER_TRANSACTION",
+      accept: false,
+    });
+  });
+});
+
+describe("scorer", () => {
+  it("plays a whole game legally and outscores the baseline", async () => {
+    const result = await playGame(
+      {
+        seed: 5,
+        rotation: 0,
+        lineup: [
+          "scorer",
+          "baseline",
+          "scorer",
+          "baseline",
+          "scorer",
+          "baseline",
+        ],
+      },
+      { victoryPoints: 10, maxMoves: 20_000, saveMoves: false },
+    );
+    const of = (bot: string) => result.seats.filter((s) => s.bot === bot);
+    expect(of("scorer").every((s) => s.fallbacks === 0)).toBe(true);
+    const meanVp = (bot: string) =>
+      of(bot).reduce((sum, s) => sum + s.vp, 0) / of(bot).length;
+    expect(meanVp("scorer")).toBeGreaterThan(meanVp("baseline") + 2);
+  }, 120_000);
+});

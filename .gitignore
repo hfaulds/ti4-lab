@@ -22,3 +22,6 @@ knowledge/knowledge.db-*
 
 # Agent replay logs
 games/
+
+# Bot arena results
+arena-results/

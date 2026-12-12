@@ -14,6 +14,7 @@
     "db:repair-preset-closed-tiles": "tsx ./scripts/repair-preset-closed-tiles.ts",
     "typecheck": "react-router typegen && tsc",
     "test": "vitest",
+    "arena": "tsx ./app/game/arena/cli.ts",
     "sync-voices": "node sync-voices-wrangler.js"
   },
   "dependencies": {

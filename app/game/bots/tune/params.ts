@@ -1,4 +1,5 @@
 /** The scorer settings the tuner moves, and the bot a set of them makes. */
+import { DEFAULT_NETWORK, DEFAULT_SCORER } from "../scorer";
 import { DEFAULT_WEIGHTS } from "../value";
 
 export type Param = {
@@ -18,14 +19,14 @@ export const PARAMS: Param[] = [
   ...Object.entries(DEFAULT_WEIGHTS).map(
     ([key, base]): Param => ({ key, base, c: 0.2, scale: "log", min: -2.3, max: 2.3 }),
   ),
-  { key: "netShare", base: 0.5, c: 0.1, scale: "linear", min: 0, max: 1 },
-  { key: "attackOdds", base: 0.6, c: 0.05, scale: "linear", min: 0.3, max: 0.95 },
-  { key: "fleet", base: 4, c: 1, scale: "linear", min: 1, max: 8, round: true },
-  { key: "strategy", base: 1, c: 1, scale: "linear", min: 0, max: 4, round: true },
-  { key: "planCards", base: 0, c: 1, scale: "linear", min: 0, max: 8 },
+  { key: "netShare", base: DEFAULT_SCORER.netShare, c: 0.1, scale: "linear", min: 0, max: 1 },
+  { key: "attackOdds", base: DEFAULT_SCORER.attackOdds, c: 0.05, scale: "linear", min: 0.3, max: 0.95 },
+  { key: "fleet", base: DEFAULT_SCORER.tokens.fleet, c: 1, scale: "linear", min: 1, max: 8, round: true },
+  { key: "strategy", base: DEFAULT_SCORER.tokens.strategy, c: 1, scale: "linear", min: 0, max: 4, round: true },
+  { key: "planCards", base: DEFAULT_SCORER.planCards, c: 1, scale: "linear", min: 0, max: 8 },
 ];
 
-const PREFIX = "scorer:net=v4-td-large";
+const PREFIX = `scorer:net=${DEFAULT_NETWORK}`;
 
 /** Where each setting starts: its default. */
 export const initialTheta = () => PARAMS.map((p) => (p.scale === "log" ? 0 : p.base));

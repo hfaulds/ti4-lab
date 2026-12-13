@@ -40,10 +40,8 @@ import {
   CARD_VALUES,
   CardValues,
   cardPreference,
-  DEFAULT_TOKEN_TARGETS,
   TokenTargets,
   landingFor,
-  MIN_ATTACK_ODDS,
   movementFor,
   poolsAfterGaining,
   productionActions,
@@ -55,6 +53,7 @@ import {
 } from "./plans";
 import { DEFAULT_WEIGHTS, evaluate, unitWorth, Weights } from "./value";
 import { features } from "./net/features";
+import { networkNamed } from "./net/models";
 import { CardModel, cardValue, contextOf } from "./cards/model";
 import { explorationPick } from "./cards/picks";
 import { strategyKind } from "../engine/strategic";
@@ -118,22 +117,32 @@ export type ScorerOptions = {
   replies: number;
 };
 
+/** The value network the scorer uses unless told otherwise. */
+export const DEFAULT_NETWORK = "v4-td-large";
+
+/**
+ * The scorer's settings. The network, its share, attack odds, token targets
+ * and `planCards` were tuned with the weights (EXPERIMENTS.md, "Automatic
+ * tuning"): +0.77 VP per seat against the hand-set weights with the same
+ * network at half share.
+ */
 export const DEFAULT_SCORER: ScorerOptions = {
   weights: DEFAULT_WEIGHTS,
   targets: 8,
   attacks: 3,
   retreat: true,
   vote: true,
-  tokens: DEFAULT_TOKEN_TARGETS,
+  tokens: { fleet: 2, strategy: 2 },
   trade: true,
   cards: CARD_VALUES,
-  attackOdds: MIN_ATTACK_ODDS,
+  attackOdds: 0.5,
   followUp: 0,
-  netShare: 1,
+  network: networkNamed(DEFAULT_NETWORK),
+  netShare: 0.31,
   explorePicks: 0,
   plan: 0,
   planCosts: true,
-  planCards: 0,
+  planCards: 2.9,
   planResearch: false,
   replies: 0,
 };

@@ -266,8 +266,12 @@ About 19 steps (38 games) a minute on 9 workers; state resumes from
 | 2 (+2.2 h) | 5,549 | +0.79 ± 0.08 (300 games, seeds 61000–61149) | +0.19 ± 0.09 (seeds 61500–61649) |
 | 3 (+1.5 h) | 6,436 | +0.77 ± 0.07 (600 games, seeds 62000–62299) | −0.07 ± 0.08 (seeds 63000–63149) |
 
-Tuning levelled off after block 2. Block 3 is the `tuned` preset
-(`--bots tuned,...`, `arena/bots.ts`); blocks 2 and 3 are equally strong.
+Tuning levelled off after block 2; blocks 2 and 3 are equally strong.
+Block 3, rounded to 3 figures, is now the scorer's default
+(`DEFAULT_WEIGHTS`, `DEFAULT_SCORER`). The old settings remain as presets:
+`hand` (hand-set weights, no network) and `v4` (hand-set weights, v4 at
+half share). `scorer` against `v4`, seeds 66000–66149: +0.79 ± 0.09.
+The network's features still use the hand-set weights (`HAND_WEIGHTS`).
 
 Against a different opponent, plain `scorer` (no network), seeds
 64000–64149: block 2 +1.04 ± 0.08, the v4 blend +0.18 ± 0.09. The gain is

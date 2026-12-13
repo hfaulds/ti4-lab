@@ -8,7 +8,7 @@ import { applyAction } from "../engine";
 import { botMove } from "../engine/testing";
 import { GameState } from "../types";
 import { DEFAULT_SCORER, ScorerOptions, scorerBot } from "../bots/scorer";
-import { DEFAULT_WEIGHTS, Weights } from "../bots/value";
+import { DEFAULT_WEIGHTS, HAND_WEIGHTS, Weights } from "../bots/value";
 import { CARD_VALUES } from "../bots/plans";
 import { networkNamed } from "../bots/net/models";
 import { cardModelNamed } from "../bots/cards/models";
@@ -70,14 +70,19 @@ export const bots: Record<string, Bot> = Object.fromEntries(
 );
 
 /**
- * Named scorer settings. "tuned" is the SPSA run of 12–13 Dec 2026
- * (arena-results/tune/run1, block 3): +0.77 ± 0.07 VP per seat against
- * "scorer:net=v4-td-large,netShare=0.5" over 600 games. More settings can
- * follow it: "tuned:replies=0.5".
+ * Named scorer settings, which more can follow: "hand:net=v4-td-large".
+ * "hand" is the scorer before tuning: the hand-set weights and options,
+ * without a network. "v4" is the best bot before tuning, the hand-set
+ * weights with the v4 network at half share.
  */
 export const PRESETS: Record<string, string> = {
-  tuned:
-    "net=v4-td-large,vp=13.77,objectiveMet=5.298,objectiveProgress=2.702,planetValue=0.9592,planet=0.4765,specialty=0.552,ready=0.1619,tradeGood=0.8216,commodity=0.2426,units=0.6731,tacticToken=0.8704,fleetToken=1.332,strategyToken=3.338,technology=3.152,actionCard=0.6118,secret=1.316,enemyUnits=0.6973,homeThreat=0.3268,extraProgress=0.8907,netShare=0.3076,attackOdds=0.4977,fleet=2,strategy=2,planCards=2.878",
+  hand: [
+    "net=none,netShare=1,attackOdds=0.6,fleet=4,strategy=1,planCards=0",
+    ...Object.entries(HAND_WEIGHTS).map(([key, value]) => `${key}=${value}`),
+  ].join(","),
+  get v4() {
+    return `${this.hand},net=v4-td-large,netShare=0.5`;
+  },
 };
 
 /**
@@ -96,7 +101,7 @@ export function botNamed(name: string): Bot {
     for (const pair of overrides.split(",")) {
       const [key, raw] = pair.split("=");
       if (key === "net") {
-        options.network = networkNamed(raw);
+        options.network = raw === "none" ? undefined : networkNamed(raw);
         continue;
       }
       if (key === "cards") {
@@ -149,7 +154,7 @@ export function botNamed(name: string): Bot {
         };
       } else {
         throw new Error(
-          `Unknown scorer setting "${key}". Settings: net (a model's name), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
+          `Unknown scorer setting "${key}". Settings: net (a model's name, or none), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
         );
       }
     }

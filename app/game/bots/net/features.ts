@@ -26,7 +26,7 @@ import { GameState } from "../../types";
 import { CARD_VALUES } from "../plans";
 import {
   armyWorths,
-  DEFAULT_WEIGHTS,
+  HAND_WEIGHTS,
   evaluate,
   homeThreat,
   objectiveOutlook,
@@ -225,7 +225,7 @@ export function features(state: GameState, id: PlayerId): Float32Array {
   // In victory points, like the target, rather than the weights' units;
   // without the bonus for a finished game, which the bot adds itself.
   const unfinished = { ...state, winner: undefined };
-  put(evaluate(unfinished, id, DEFAULT_WEIGHTS) / DEFAULT_WEIGHTS.vp);
+  put(evaluate(unfinished, id, HAND_WEIGHTS) / HAND_WEIGHTS.vp);
 
   if (i !== FEATURE_COUNT) throw new Error(`Wrote ${i} of ${FEATURE_COUNT} features`);
   return out;

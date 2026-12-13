@@ -67,7 +67,12 @@ export type Weights = {
   extraProgress: number;
 };
 
-export const DEFAULT_WEIGHTS: Weights = {
+/**
+ * The first, hand-set weights. The value network's features include
+ * `evaluate` with these, so they stay as they are: change them and every
+ * network must be trained again.
+ */
+export const HAND_WEIGHTS: Weights = {
   vp: 10,
   objectiveMet: 6,
   objectiveProgress: 3,
@@ -87,6 +92,32 @@ export const DEFAULT_WEIGHTS: Weights = {
   enemyUnits: 0.4,
   homeThreat: 0.3,
   extraProgress: 1,
+};
+
+/**
+ * The scorer's weights, tuned automatically from `HAND_WEIGHTS` (see
+ * EXPERIMENTS.md, "Automatic tuning").
+ */
+export const DEFAULT_WEIGHTS: Weights = {
+  vp: 13.8,
+  objectiveMet: 5.3,
+  objectiveProgress: 2.7,
+  planetValue: 0.959,
+  planet: 0.477,
+  specialty: 0.552,
+  ready: 0.162,
+  tradeGood: 0.822,
+  commodity: 0.243,
+  units: 0.673,
+  tacticToken: 0.87,
+  fleetToken: 1.33,
+  strategyToken: 3.34,
+  technology: 3.15,
+  actionCard: 0.612,
+  secret: 1.32,
+  enemyUnits: 0.697,
+  homeThreat: 0.327,
+  extraProgress: 0.891,
 };
 
 /** Structures have no cost to produce; value them as if they did. */

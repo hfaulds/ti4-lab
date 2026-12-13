@@ -12,6 +12,8 @@
  *   yarn tune --out arena-results/tune/run1 --hours 2.5
  *   yarn tune --out arena-results/tune/run1 --hours 2.5   # resumes
  *   yarn tune --out arena-results/tune/run1 --print       # the current bot
+ *   yarn tune --out arena-results/tune/obj --only secret,objectiveProgress
+ *     # moves only the named settings; the rest stay at their defaults
  *
  * Settings multiply their defaults on a log scale ("log"), or move directly
  * ("linear"). State is saved as it goes, so a run can be stopped and resumed.
@@ -37,6 +39,8 @@ const { values: args } = parseArgs({
     /** Steps over which the step size halves, roughly (SPSA's stability constant). */
     stability: { type: "string", default: "1000" },
     print: { type: "boolean", default: false },
+    /** Comma-separated settings to tune; the others are held still. */
+    only: { type: "string" },
   },
 });
 if (!args.out) {
@@ -64,6 +68,11 @@ if (args.print) {
   process.exit(0);
 }
 
+const only = args.only?.split(",");
+const unknown = only?.filter((key) => !PARAMS.some((p) => p.key === key));
+if (unknown?.length) throw new Error(`Unknown settings: ${unknown.join(", ")}`);
+const tuned = PARAMS.map((p) => !only || only.includes(p.key));
+
 const rate = Number(args.rate);
 const stability = Number(args.stability);
 const deadline = Date.now() + Number(args.hours) * 3_600_000;
@@ -78,7 +87,7 @@ function signs(step: number) {
     s ^= s >>> 17;
     s ^= s << 5;
     return s & 1 ? 1 : -1;
-  });
+  }).map((sign, i) => (tuned[i] ? sign : 0));
 }
 
 type Step = { step: number; delta: number[]; plus: string; minus: string; results: GameResult[] };
@@ -143,7 +152,7 @@ function onResult(result: GameResult) {
   }
 }
 
-console.log(`Tuning ${PARAMS.length} settings from step ${state.k} for ${args.hours} h with ${args.workers} workers.`);
+console.log(`Tuning ${only ? only.join(", ") : `${PARAMS.length} settings`} from step ${state.k} for ${args.hours} h with ${args.workers} workers.`);
 await playInWorkers(next, { ...DEFAULT_OPTIONS, factions: "all" }, Number(args.workers), onResult);
 writeFileSync(statePath, JSON.stringify(state));
 console.log(`\nDone: ${state.k} steps, ${state.games} games.\n${describe(state.theta)}\n\n${specFor(state.theta)}`);

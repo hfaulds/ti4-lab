@@ -30,6 +30,7 @@ import {
   totalUnits,
   unitTypes,
 } from "../engine/helpers";
+import { victoryPoints } from "../engine/control";
 import { objectiveProgress } from "../engine/objectives";
 import { spaceCombatOdds } from "../engine/odds";
 import { availableStrategyCards } from "../engine/phases";
@@ -115,6 +116,17 @@ export type ScorerOptions = {
    * 0 assumes nobody answers.
    */
   replies: number;
+  /**
+   * Support for the Throne swaps: a point for each side, but the note goes
+   * back (and the point with it) if the holder activates a system with the
+   * giver's units, so swapping early limits who the bot can attack. The bot
+   * is willing to swap from round `supportRound`, or once it has
+   * `supportVp` victory points, with a partner no more than `supportLead`
+   * points ahead who would not reach the winning total. 99 never swaps.
+   */
+  supportRound: number;
+  supportVp: number;
+  supportLead: number;
 };
 
 /** The value network the scorer uses unless told otherwise. */
@@ -145,6 +157,9 @@ export const DEFAULT_SCORER: ScorerOptions = {
   planCards: 2.9,
   planResearch: false,
   replies: 0,
+  supportRound: 5,
+  supportVp: 7,
+  supportLead: 1,
 };
 
 /** Steps a simulated tactical action may take before it is abandoned. */
@@ -266,6 +281,9 @@ export function scorerBot(
     planCards,
     planResearch,
     replies,
+    supportRound,
+    supportVp,
+    supportLead,
   } = {
     ...DEFAULT_SCORER,
     ...options,
@@ -695,6 +713,58 @@ export function scorerBot(
     return chosen;
   }
 
+  /** Whether the player would swap Support for the Throne with a partner now. */
+  function swapsSupportWith(state: GameState, id: PlayerId, partner: PlayerId) {
+    const vp = victoryPoints(state, id);
+    const theirs = victoryPoints(state, partner);
+    const holds = (who: PlayerId) =>
+      state.players[who].promissoryNotes.some((n) => n.id === "sftt" && n.owner === who);
+    return (
+      (state.round >= supportRound || vp >= supportVp) &&
+      holds(id) &&
+      holds(partner) &&
+      theirs + 1 < state.options.victoryPoints &&
+      theirs <= vp + supportLead
+    );
+  }
+
+  /** Partners offered a swap this round, by seat, so a refusal is not repeated. */
+  const supportOffered = new Map<PlayerId, { round: number; partners: Set<PlayerId> }>();
+
+  /**
+   * A Support for the Throne swap to offer, with the partner furthest
+   * behind among those the player would swap with: the one least likely to
+   * win with the point.
+   */
+  function supportOffer(state: GameState, id: PlayerId): GameAction | undefined {
+    let record = supportOffered.get(id);
+    if (!record || record.round !== state.round) {
+      record = { round: state.round, partners: new Set() };
+      supportOffered.set(id, record);
+    }
+    let chosen: (GameAction & { type: "PROPOSE_TRANSACTION" }) | undefined;
+    let lowest = Infinity;
+    for (const partner of state.seating) {
+      if (partner === id || record.partners.has(partner)) continue;
+      if (state.players[partner].eliminated || state.tradedWith.includes(partner)) continue;
+      if (!swapsSupportWith(state, id, partner)) continue;
+      const offer: GameAction & { type: "PROPOSE_TRANSACTION" } = {
+        type: "PROPOSE_TRANSACTION",
+        to: partner,
+        give: { promissoryNotes: [{ id: "sftt", owner: id }] },
+        receive: { promissoryNotes: [{ id: "sftt", owner: partner }] },
+      };
+      if (!applyAction(state, id, offer).ok) continue;
+      const theirs = victoryPoints(state, partner);
+      if (theirs < lowest) {
+        lowest = theirs;
+        chosen = offer;
+      }
+    }
+    if (chosen) record.partners.add(chosen.to);
+    return chosen;
+  }
+
   /** Accepts an offer that raises the player's value. */
   function answerOffer(state: GameState, id: PlayerId): GameAction | undefined {
     const offer = state.transactions.find((t) => t.to === id);
@@ -704,7 +774,12 @@ export function scorerBot(
       transaction: offer.id,
       accept,
     });
-    if (!trade) return answer(false);
+    // Giving away its own Support for the Throne only on its own terms.
+    const givesSupport = (offer.receive.promissoryNotes ?? []).some(
+      (n) => n.id === "sftt" && n.owner === id,
+    );
+    if (givesSupport && !swapsSupportWith(state, id, offer.from)) return answer(false);
+    if (!trade && !givesSupport) return answer(false);
     const accepted = applyAction(state, id, answer(true));
     return answer(accepted.ok && value(accepted.state, id) > value(state, id));
   }
@@ -712,6 +787,8 @@ export function scorerBot(
   /** The player's action for this turn: the best tactical or strategic action, or passing. */
   function chooseAction(state: GameState, id: PlayerId): GameAction {
     if (state.actionsThisTurn > 0) return { type: "END_TURN" };
+    const swap = supportOffer(state, id);
+    if (swap) return swap;
     if (trade) {
       const offer = tradeOffer(state, id);
       if (offer) return offer;

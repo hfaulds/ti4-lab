@@ -278,6 +278,30 @@ Against a different opponent, plain `scorer` (no network), seeds
 not tied to the opponent it was tuned against. `tuned` against
 `tuned:netShare=0`, seeds 65000–65149: +0.83 ± 0.09, so the network still
 matters with the tuned weights.
+
+### Retraining the network on tuned games
+
+800 all-tuned self-play games (seeds 20000–20799, `arena-results/selfplay/tuned`,
+950k positions), trained as v4 was: horizon 25, `--bootstrap v4-td-large`,
+share 0.5, MLP 64-32.
+
+| model | data | validation error (network / `evaluate` fitted) | arena vs `scorer` (v4), seeds 67000–67149 |
+| --- | --- | --- | --- |
+| v7 | tuned games only | 1.53 / 2.07 (best at epoch 1: overfits) | −0.05 ± 0.08 |
+| v7-all | tuned + the 1,193 older games | 1.41 / 1.95 (best at epoch 4) | +0.09 ± 0.08 |
+
+No gain: v4 stays. Both run at the tuned `netShare` of 0.31, chosen for v4.
+The target still blends the network with the hand-set `evaluate`, which the
+bot no longer uses; recording the tuned `evaluate` with each position would
+let the target match the bot.
+
+### Game pace
+
+Tuned `scorer` against `v4` (seeds 66000–66149, 300 games): 7.9 rounds on
+average, 92% won outright. Leader's VP at the end of rounds 3–8: 2.6, 4.0,
+5.6, 7.2, 8.6, 9.6; 34% of games are over by the end of round 7. The old
+bots (v4 blend against the hand-set scorer) take 8.3 rounds, with the leader
+on 5.3 after round 5. Good human games end late in round 5 or early in round 6.
 Block 2 against the blend: 21.3% wins against 12.0%, 7.1 VP against 6.3,
 more activations (16.5 against 15.0) and more planets (7.2 against 6.8).
 
@@ -287,6 +311,44 @@ What moved (block 2, against defaults): strategy tokens ×2.7, enemy units
 0.5 → 0.31 (lean less on the network), `attackOdds` 0.6 → 0.50 and
 `planCards` 0 → 2.9 (the planner's card bonus, which alone measured
 +0.07, helps once the rest is tuned). Everything else stayed within ±15%.
+
+## Points by source and Support for the Throne
+
+The arena now reports pace (the leader's VP after rounds 4–7 and the share
+of games won by then) and where each bot's points come from: publics,
+secrets, Support for the Throne held, and other (custodians, Imperial on
+Mecatol Rex, agendas). Human 10-point games end late in round 5 or early in
+round 6, typically with 5 publics, 3 secrets, a Support for the Throne swap
+and one more point.
+
+27 all-tuned games before the swap: winners had 5.9 publics (7.5 VP, many
+2-point stage II objectives from long games), 1.2 secrets, no Support for
+the Throne, and 1.1 other (custodians, taken in rounds 3–4). Seats ended
+holding 1.5 unscored secrets.
+
+Swaps (`supportRound`, `supportVp`, `supportLead`; defaults 5, 7, 1):
+willing from round 5 or at 7 VP, with a neighbour still holding their note
+who would not reach the winning total and is at most 1 VP ahead; offered
+to the furthest-behind such partner, and accepted on the same test.
+Afterwards the search itself avoids activating the partner's systems, since
+the simulated note goes back with its point. `hand` and `v4` never swap.
+
+| run | games | result |
+| --- | --- | --- |
+| swap vs never (seeds 70000–70149) | 300 | +0.65 ± 0.05 |
+| from round 3 vs round 5 (seeds 71000–71099, 3 bots) | 300 | −0.01 ± 0.07: swaps at 4.8 against 5.4, no cost seen |
+| from round 7 or 9 VP vs round 5 | 300 | −0.52 ± 0.07: by then partners have given their notes away; only 40% get one |
+
+All-tuned tables, seeds 72000–72099, 100 games each:
+
+| | leader after r4 / r5 / r6 / r7 | games won by r5 / r6 / r7 |
+| --- | --- | --- |
+| nobody swaps | 4.3 / 6.0 / 7.5 / 8.8 | 1% / 8% / 31% |
+| everyone swaps | 4.3 / 6.6 / 8.3 / 9.4 | 0% / 16% / 56% |
+
+85% of seats swap, at round 5.1 on average. Games are faster, but still
+about two rounds slower than good human play. Winners' secrets (1.2 of 3)
+are now the largest gap.
 
 ## Observations
 

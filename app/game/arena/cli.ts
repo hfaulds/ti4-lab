@@ -21,6 +21,7 @@ import {
   GameJob,
   GameResult,
   playGame,
+  PointSources,
   schedule,
   summarize,
   Summary,
@@ -150,6 +151,37 @@ function report(summary: Summary) {
   );
   console.log(
     `\n(a bot no better than the table wins ${pct(1 / 6)} of its seats)`,
+  );
+
+  // How fast games are won: good human games end late in round 5 or early in 6.
+  const { leaderByRound, wonByRound, winnerSources } = summary.pace;
+  const rounds = [4, 5, 6, 7].filter((r) => r <= leaderByRound.length);
+  console.log(
+    `\npace: leader's VP after round ${rounds.join("/")}: ` +
+      rounds.map((r) => num(leaderByRound[r - 1], 1)).join(" / ") +
+      ` · games won by then: ` +
+      rounds.map((r) => pct(wonByRound[r - 1])).join(" / "),
+  );
+  const sourceRow = (label: string, s: PointSources, extra: string[]) => [
+    label,
+    num(s.publics),
+    num(s.secrets),
+    num(s.support),
+    num(s.other),
+    ...extra,
+  ];
+  console.log(
+    "\n" +
+      table([
+        ["points per seat", "publics", "secrets", "support", "other", "support held", "from round"],
+        ...summary.bots.map((b) =>
+          sourceRow(b.bot, b.meanSources, [
+            pct(b.supportShare),
+            b.supportShare > 0 ? num(b.meanSupportRound, 1) : "-",
+          ]),
+        ),
+        sourceRow("(winners)", winnerSources, ["", ""]),
+      ]),
   );
 
   // What each bot spends its game doing, per seat.

@@ -5,7 +5,7 @@
  */
 import { FactionId, PlayerId } from "~/types";
 import { GameAction } from "../actions";
-import { factionSetups } from "../data";
+import { factionSetups, objectivesById } from "../data";
 import { ActionResult, applyAction } from "../engine";
 import { scoredObjectives, victoryPoints } from "../engine/control";
 import { openPrompts } from "../engine/helpers";
@@ -53,6 +53,10 @@ export type SeatResult = {
   /** Victory points at the end of each round, from round 1. */
   vpByRound: number[];
   objectives: number;
+  /** Where the final victory points came from. */
+  sources: PointSources;
+  /** The round the seat first held another player's Support for the Throne. */
+  supportRound?: number;
   planets: number;
   decisions: number;
   /** Decisions the bot failed to make, which the baseline made instead. */
@@ -64,6 +68,38 @@ export type SeatResult = {
    */
   actions: Partial<Record<GameAction["type"], number>>;
 };
+
+export type PointSources = {
+  /** Points from public objectives. */
+  publics: number;
+  /** Points from secret objectives. */
+  secrets: number;
+  /** Points from other players' Support for the Throne in the play area. */
+  support: number;
+  /** Everything else: custodians, Imperial on Mecatol Rex, agendas, relics. */
+  other: number;
+};
+
+/** Where a player's victory points come from. */
+export function pointSources(state: GameState, id: PlayerId): PointSources {
+  const publics = state.publicObjectives
+    .filter((o) => o.scoredBy.includes(id))
+    .reduce((sum, o) => sum + (objectivesById[o.id]?.points ?? 0), 0);
+  const secrets = state.players[id].scoredSecrets.reduce(
+    (sum, secret) => sum + (objectivesById[secret]?.points ?? 1),
+    0,
+  );
+  const support = heldSupport(state, id);
+  return {
+    publics,
+    secrets,
+    support,
+    other: victoryPoints(state, id) - publics - secrets - support,
+  };
+}
+
+const heldSupport = (state: GameState, id: PlayerId) =>
+  state.players[id].promissoryNotesInPlay.filter((n) => n.id === "sftt").length;
 
 export type EndReason =
   /** Someone reached the victory point goal. */
@@ -187,6 +223,7 @@ export async function playGame(
     actions: {} as SeatResult["actions"],
   }));
   const vpByRound: number[][] = lineup.map(() => []);
+  const supportRound: (number | undefined)[] = lineup.map(() => undefined);
   const errors: string[] = [];
   const recorded: RecordedMove[] = [];
   let moves = 0;
@@ -263,6 +300,8 @@ export async function playGame(
     if (state.round >= 1) {
       for (const id of state.seating) {
         vpByRound[id][state.round - 1] = victoryPoints(state, id);
+        if (supportRound[id] === undefined && heldSupport(state, id) > 0)
+          supportRound[id] = state.round;
       }
     }
   }
@@ -293,6 +332,8 @@ export async function playGame(
       won: winner === id,
       vpByRound: fillGaps(vpByRound[id]),
       objectives: scoredObjectives(state, id),
+      sources: pointSources(state, id),
+      supportRound: supportRound[id],
       planets: Object.values(state.planets).filter((p) => p.controller === id)
         .length,
       ...stats[id],
@@ -321,6 +362,11 @@ export type BotSummary = {
   /** Mean victory points at the end of each round; finished games carry their final score forward. */
   meanVpByRound: number[];
   meanObjectives: number;
+  meanSources: PointSources;
+  /** Share of seats that held someone's Support for the Throne by the end. */
+  supportShare: number;
+  /** Mean round in which seats that got one first held a Support for the Throne. */
+  meanSupportRound: number;
   meanPlanets: number;
   /** Mean moves of each kind per seat. */
   meanActions: Partial<Record<GameAction["type"], number>>;
@@ -354,7 +400,40 @@ export type Summary = {
   meanGameMs: number;
   bots: BotSummary[];
   comparisons: Comparison[];
+  pace: Pace;
 };
+
+/** How fast games are won, whoever wins them. */
+export type Pace = {
+  /** The leader's mean victory points at the end of each round, from round 1. */
+  leaderByRound: number[];
+  /** Share of games won outright by the end of each round, from round 1. */
+  wonByRound: number[];
+  /** Where the winners' points came from, on average. */
+  winnerSources: PointSources;
+};
+
+const meanSources = (list: PointSources[]): PointSources => ({
+  publics: mean(list.map((s) => s.publics)),
+  secrets: mean(list.map((s) => s.secrets)),
+  support: mean(list.map((s) => s.support)),
+  other: mean(list.map((s) => s.other)),
+});
+
+export function pace(games: GameResult[]): Pace {
+  const maxRound = Math.max(0, ...games.map((g) => g.rounds));
+  return {
+    leaderByRound: Array.from({ length: maxRound }, (_, round) =>
+      mean(games.map((g) => Math.max(...g.seats.map((s) => s.vpByRound[round] ?? s.vp)))),
+    ),
+    wonByRound: Array.from({ length: maxRound }, (_, round) =>
+      mean(games.map((g) => (g.endReason === "victory" && g.rounds <= round + 1 ? 1 : 0))),
+    ),
+    winnerSources: meanSources(
+      games.flatMap((g) => g.seats.filter((s) => s.won).map((s) => s.sources)),
+    ),
+  };
+}
 
 const mean = (values: number[]) =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
@@ -418,6 +497,11 @@ export function summarize(games: GameResult[]): Summary {
         mean(seats.map((s) => s.vpByRound[round] ?? s.vp)),
       ),
       meanObjectives: mean(seats.map((s) => s.objectives)),
+      meanSources: meanSources(seats.map((s) => s.sources)),
+      supportShare: mean(seats.map((s) => (s.supportRound !== undefined ? 1 : 0))),
+      meanSupportRound: mean(
+        seats.flatMap((s) => (s.supportRound !== undefined ? [s.supportRound] : [])),
+      ),
       meanPlanets: mean(seats.map((s) => s.planets)),
       meanActions: Object.fromEntries(
         [...new Set(seats.flatMap((s) => Object.keys(s.actions)))].map(
@@ -452,5 +536,6 @@ export function summarize(games: GameResult[]): Summary {
     meanGameMs: mean(games.map((g) => g.ms)),
     bots,
     comparisons,
+    pace: pace(games),
   };
 }

@@ -77,7 +77,7 @@ export const bots: Record<string, Bot> = Object.fromEntries(
  */
 export const PRESETS: Record<string, string> = {
   hand: [
-    "net=none,netShare=1,attackOdds=0.6,fleet=4,strategy=1,planCards=0",
+    "net=none,netShare=1,attackOdds=0.6,fleet=4,strategy=1,planCards=0,supportRound=99,supportVp=99",
     ...Object.entries(HAND_WEIGHTS).map(([key, value]) => `${key}=${value}`),
   ].join(","),
   get v4() {
@@ -123,6 +123,9 @@ export function botNamed(name: string): Bot {
           "plan",
           "planCards",
           "replies",
+          "supportRound",
+          "supportVp",
+          "supportLead",
         ].includes(key)
       ) {
         options[
@@ -136,6 +139,9 @@ export function botNamed(name: string): Bot {
             | "plan"
             | "planCards"
             | "replies"
+            | "supportRound"
+            | "supportVp"
+            | "supportLead"
         ] = value;
       } else if (
         key === "retreat" ||
@@ -154,7 +160,7 @@ export function botNamed(name: string): Bot {
         };
       } else {
         throw new Error(
-          `Unknown scorer setting "${key}". Settings: net (a model's name, or none), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
+          `Unknown scorer setting "${key}". Settings: net (a model's name, or none), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, supportRound, supportVp, supportLead, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
         );
       }
     }

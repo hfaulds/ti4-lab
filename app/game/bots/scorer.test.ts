@@ -3,6 +3,7 @@ import { produce as immer } from "immer";
 import { playGame, waitingOn } from "../arena/arena";
 import { adjacentSystems, neighborsOf } from "../engine/board";
 import { applyAction } from "../engine";
+import { victoryPoints } from "../engine/control";
 import { openPrompts, totalTokens } from "../engine/helpers";
 import { botMove, play, testGame } from "../engine/testing";
 import { GameState } from "../types";
@@ -104,23 +105,23 @@ describe("value", () => {
   });
 });
 
-describe("trading", () => {
-  /** An action-phase turn where the active player and a neighbour both hold commodities. */
-  function withCommodities() {
-    const start = toActionTurn(testGame({ seed: 1 }));
-    const id = start.activePlayer!;
-    const partner = start.seating.find((other) => other !== id)!;
-    // A destroyer next to the partner's home makes them neighbours.
-    const near = adjacentSystems(start, start.players[partner].home)[0];
-    const state = immer(start, (draft) => {
-      draft.systems[near].space[id] = { destroyer: { count: 1, damaged: 0 } };
-      draft.players[id].commodities = 2;
-      draft.players[partner].commodities = 2;
-    });
-    expect(neighborsOf(state, id)).toContain(partner);
-    return { id, partner, state };
-  }
+/** An action-phase turn where the active player and a neighbour both hold commodities. */
+function withCommodities() {
+  const start = toActionTurn(testGame({ seed: 1 }));
+  const id = start.activePlayer!;
+  const partner = start.seating.find((other) => other !== id)!;
+  // A destroyer next to the partner's home makes them neighbours.
+  const near = adjacentSystems(start, start.players[partner].home)[0];
+  const state = immer(start, (draft) => {
+    draft.systems[near].space[id] = { destroyer: { count: 1, damaged: 0 } };
+    draft.players[id].commodities = 2;
+    draft.players[partner].commodities = 2;
+  });
+  expect(neighborsOf(state, id)).toContain(partner);
+  return { id, partner, state };
+}
 
+describe("trading", () => {
   it("waits on the player an offer is made to", () => {
     const { state, id, partner } = withCommodities();
     const proposed = play(state, id, {
@@ -159,6 +160,74 @@ describe("trading", () => {
     });
     const bot = scorerBot("loner", "test", { trade: false });
     expect(await bot.decide(proposed, partner)).toMatchObject({
+      type: "ANSWER_TRANSACTION",
+      accept: false,
+    });
+  });
+});
+
+describe("Support for the Throne", () => {
+  /** The trading position, in a given round, with chosen victory points. */
+  function inRound(round: number, vp: { mine?: number; theirs?: number } = {}) {
+    const { state, id, partner } = withCommodities();
+    return {
+      id,
+      partner,
+      state: immer(state, (draft) => {
+        draft.round = round;
+        draft.players[id].bonusVictoryPoints = vp.mine ?? 0;
+        draft.players[partner].bonusVictoryPoints = vp.theirs ?? 0;
+      }),
+    };
+  }
+  const swap = (id: number, partner: number) => ({
+    type: "PROPOSE_TRANSACTION" as const,
+    to: partner,
+    give: { promissoryNotes: [{ id: "sftt", owner: id }] },
+    receive: { promissoryNotes: [{ id: "sftt", owner: partner }] },
+  });
+
+  it("swaps late in the game, a point for each side", async () => {
+    const { state, id } = inRound(5);
+    const bot = scorerBot("swapper", "test");
+    const offer = await bot.decide(state, id);
+    expect(offer).toMatchObject({ type: "PROPOSE_TRANSACTION" });
+    if (offer?.type !== "PROPOSE_TRANSACTION") return;
+    expect(offer.give.promissoryNotes).toEqual([{ id: "sftt", owner: id }]);
+    const proposed = play(state, id, offer);
+    const answer = await bot.decide(proposed, offer.to);
+    expect(answer).toMatchObject({ type: "ANSWER_TRANSACTION", accept: true });
+    const swapped = play(proposed, offer.to, answer!);
+    expect(victoryPoints(swapped, id)).toBe(victoryPoints(state, id) + 1);
+    expect(victoryPoints(swapped, offer.to)).toBe(victoryPoints(state, offer.to) + 1);
+  });
+
+  it("keeps its note early, and declines a swap then", async () => {
+    const { state, id, partner } = inRound(2);
+    const bot = scorerBot("keeper", "test");
+    expect(await bot.decide(state, id)).not.toMatchObject({
+      give: { promissoryNotes: [{ id: "sftt" }] },
+    });
+    const proposed = play(state, id, swap(id, partner));
+    expect(await bot.decide(proposed, partner)).toMatchObject({
+      type: "ANSWER_TRANSACTION",
+      accept: false,
+    });
+  });
+
+  it("swaps early once it is near winning", async () => {
+    const { state, id, partner } = inRound(2, { mine: 7, theirs: 7 });
+    const proposed = play(state, id, swap(id, partner));
+    expect(await scorerBot("closer", "test").decide(proposed, partner)).toMatchObject({
+      type: "ANSWER_TRANSACTION",
+      accept: true,
+    });
+  });
+
+  it("gives no point to a partner it would put on the winning total", async () => {
+    const { state, id, partner } = inRound(5, { mine: 8, theirs: 9 });
+    const offered = play(state, partner, swap(partner, id));
+    expect(await scorerBot("wary", "test").decide(offered, id)).toMatchObject({
       type: "ANSWER_TRANSACTION",
       accept: false,
     });

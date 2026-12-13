@@ -32,8 +32,13 @@ export type Weights = {
   vp: number;
   /** Per point of an objective the player meets (or can pay for) now. */
   objectiveMet: number;
-  /** Per point of an objective, times the square of the progress towards it. */
+  /** Per point of an objective, times the progress towards it raised to `progressPower`. */
   objectiveProgress: number;
+  /**
+   * How convex progress is: 2 values the last steps towards an objective far
+   * above the first, 1 values every step alike.
+   */
+  progressPower: number;
   /** Per resource and influence of controlled planets. */
   planetValue: number;
   /** Per controlled planet, whatever its values. */
@@ -92,6 +97,7 @@ export const HAND_WEIGHTS: Weights = {
   enemyUnits: 0.4,
   homeThreat: 0.3,
   extraProgress: 1,
+  progressPower: 2,
 };
 
 /**
@@ -118,6 +124,7 @@ export const DEFAULT_WEIGHTS: Weights = {
   enemyUnits: 0.697,
   homeThreat: 0.327,
   extraProgress: 0.891,
+  progressPower: 2,
 };
 
 /** Structures have no cost to produce; value them as if they did. */
@@ -328,8 +335,7 @@ export function objectiveOutlook(
       .map((o) => o.id),
     ...player.secretObjectives,
   ].filter(
-    (o) =>
-      objectivesById[o]?.phase === "status" && (!only || only.includes(o)),
+    (o) => objectivesById[o]?.phase === "status" && (!only || only.includes(o)),
   );
   return candidates.map((objective) => {
     const points = objectivesById[objective]?.points ?? 1;
@@ -361,7 +367,9 @@ export function evaluate(
   for (const outlook of objectiveOutlook(state, id, weights.extraProgress)) {
     value += outlook.met
       ? weights.objectiveMet * outlook.points
-      : weights.objectiveProgress * outlook.points * outlook.fraction ** 2;
+      : weights.objectiveProgress *
+        outlook.points *
+        outlook.fraction ** weights.progressPower;
   }
 
   for (const planet of controlledPlanets(state, id)) {

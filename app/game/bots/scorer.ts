@@ -47,6 +47,7 @@ import {
   poolsAfterGaining,
   productionActions,
   scoringActions,
+  DEFAULT_AIM,
   secondaryActions,
   strategicActions,
   tacticalTargets,
@@ -127,6 +128,12 @@ export type ScorerOptions = {
   supportRound: number;
   supportVp: number;
   supportLead: number;
+  /**
+   * How strongly research and the systems simulated each turn lean towards
+   * objectives the bot could score: wormholes or Mecatol Rex for a secret, a
+   * second faction technology. 0 ignores them.
+   */
+  aim: number;
 };
 
 /** The value network the scorer uses unless told otherwise. */
@@ -160,6 +167,7 @@ export const DEFAULT_SCORER: ScorerOptions = {
   supportRound: 5,
   supportVp: 7,
   supportLead: 1,
+  aim: DEFAULT_AIM,
 };
 
 /** Steps a simulated tactical action may take before it is abandoned. */
@@ -284,6 +292,7 @@ export function scorerBot(
     supportRound,
     supportVp,
     supportLead,
+    aim,
   } = {
     ...DEFAULT_SCORER,
     ...options,
@@ -313,7 +322,8 @@ export function scorerBot(
     }
     // The network predicts final victory points; weigh them as `evaluate` does.
     let learned = weights.vp * predictRaw(network, features(state, id));
-    if (state.winner !== undefined) learned += state.winner === id ? 1000 : -100;
+    if (state.winner !== undefined)
+      learned += state.winner === id ? 1000 : -100;
     if (netShare === 1) return learned;
     return netShare * learned + (1 - netShare) * evaluate(state, id, weights);
   };
@@ -398,7 +408,11 @@ export function scorerBot(
           pools: poolsAfterGaining(state, id, prompt.gained, tokens),
         };
       case "secondary":
-        return best(state, id, secondaryActions(state, id, prompt, tokens));
+        return best(
+          state,
+          id,
+          secondaryActions(state, id, prompt, tokens, aim),
+        );
       case "announceRetreat":
         if (
           retreat &&
@@ -415,7 +429,7 @@ export function scorerBot(
           const chosen = best(
             state,
             id,
-            technologyChoices(state, id)
+            technologyChoices(state, id, aim)
               .slice(0, RESEARCH_CANDIDATES)
               .map((technology) => ({
                 type: "RESEARCH",
@@ -428,7 +442,7 @@ export function scorerBot(
         return {
           type: "RESEARCH",
           promptId: prompt.id,
-          research: technologyChoices(state, id)
+          research: technologyChoices(state, id, aim)
             .slice(0, prompt.count)
             .map((technology) => ({ technology })),
         };
@@ -581,6 +595,7 @@ export function scorerBot(
       targets,
       attacks,
       attackOdds,
+      aim,
     )) {
       const result = simulateTactical(next, id, target);
       if (result && result.score > best) best = result.score;
@@ -617,6 +632,7 @@ export function scorerBot(
         REPLY_SCAN,
         attacks,
         attackOdds,
+        aim,
       ).find((key) => holdsUnitsOf(turn, id, key));
       if (target === undefined) continue;
       const result = playOut(turn, opponent, target, salt + opponent * 101);
@@ -718,7 +734,9 @@ export function scorerBot(
     const vp = victoryPoints(state, id);
     const theirs = victoryPoints(state, partner);
     const holds = (who: PlayerId) =>
-      state.players[who].promissoryNotes.some((n) => n.id === "sftt" && n.owner === who);
+      state.players[who].promissoryNotes.some(
+        (n) => n.id === "sftt" && n.owner === who,
+      );
     return (
       (state.round >= supportRound || vp >= supportVp) &&
       holds(id) &&
@@ -729,14 +747,20 @@ export function scorerBot(
   }
 
   /** Partners offered a swap this round, by seat, so a refusal is not repeated. */
-  const supportOffered = new Map<PlayerId, { round: number; partners: Set<PlayerId> }>();
+  const supportOffered = new Map<
+    PlayerId,
+    { round: number; partners: Set<PlayerId> }
+  >();
 
   /**
    * A Support for the Throne swap to offer, with the partner furthest
    * behind among those the player would swap with: the one least likely to
    * win with the point.
    */
-  function supportOffer(state: GameState, id: PlayerId): GameAction | undefined {
+  function supportOffer(
+    state: GameState,
+    id: PlayerId,
+  ): GameAction | undefined {
     let record = supportOffered.get(id);
     if (!record || record.round !== state.round) {
       record = { round: state.round, partners: new Set() };
@@ -746,7 +770,11 @@ export function scorerBot(
     let lowest = Infinity;
     for (const partner of state.seating) {
       if (partner === id || record.partners.has(partner)) continue;
-      if (state.players[partner].eliminated || state.tradedWith.includes(partner)) continue;
+      if (
+        state.players[partner].eliminated ||
+        state.tradedWith.includes(partner)
+      )
+        continue;
       if (!swapsSupportWith(state, id, partner)) continue;
       const offer: GameAction & { type: "PROPOSE_TRANSACTION" } = {
         type: "PROPOSE_TRANSACTION",
@@ -778,7 +806,8 @@ export function scorerBot(
     const givesSupport = (offer.receive.promissoryNotes ?? []).some(
       (n) => n.id === "sftt" && n.owner === id,
     );
-    if (givesSupport && !swapsSupportWith(state, id, offer.from)) return answer(false);
+    if (givesSupport && !swapsSupportWith(state, id, offer.from))
+      return answer(false);
     if (!trade && !givesSupport) return answer(false);
     const accepted = applyAction(state, id, answer(true));
     return answer(accepted.ok && value(accepted.state, id) > value(state, id));
@@ -794,7 +823,7 @@ export function scorerBot(
       if (offer) return offer;
     }
     const player = state.players[id];
-    const strategic = strategicActions(state, id, tokens);
+    const strategic = strategicActions(state, id, tokens, aim);
     const mustUseCard = player.strategyCards.some((card) => !card.exhausted);
 
     type Candidate = { action: GameAction; score: number; end?: GameState };
@@ -819,6 +848,7 @@ export function scorerBot(
         targets,
         attacks,
         attackOdds,
+        aim,
       )) {
         const result = simulateTactical(state, id, target);
         if (result) {
@@ -871,11 +901,14 @@ export function scorerBot(
         const explored = explorationPick(state, seat, explorePicks);
         if (explored) return { type: "PICK_STRATEGY_CARD", card: explored };
         const cards = availableStrategyCards(state);
-        const context = cardModel && contextOf(cardModel, features(state, seat));
+        const context =
+          cardModel && contextOf(cardModel, features(state, seat));
         const faction = state.players[seat].faction;
         const plan = planCards ? plans.get(seat) : undefined;
         const planned = (card: string) =>
-          plan ? planCards * planCardBonus(state, seat, plan, strategyKind(card)) : 0;
+          plan
+            ? planCards * planCardBonus(state, seat, plan, strategyKind(card))
+            : 0;
         return {
           type: "PICK_STRATEGY_CARD",
           card: cards

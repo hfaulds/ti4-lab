@@ -43,6 +43,7 @@ import {
   unitTypes,
 } from "../engine/helpers";
 import {
+  objectiveProgress,
   ObjectiveStatus,
   objectiveStatus,
   scorableObjectives,
@@ -220,16 +221,101 @@ export function poolsAfterGaining(
   return pools;
 }
 
+// --- Objectives aimed for ---------------------------------------------------
+
+/**
+ * How strongly technology and tactical target choices lean towards objectives
+ * the player could score: 1 as tested, 0 ignores them.
+ */
+export const DEFAULT_AIM = 1;
+/** Score per point of objective progress a researched technology adds. */
+const TECH_OBJECTIVE_BONUS = 4;
+/** Target score per point of objective progress a ship in a system adds. */
+const SYSTEM_OBJECTIVE_BONUS = 6;
+
+/** Status-phase objectives the player could still score that measure progress. */
+function measuredObjectives(state: GameState, id: PlayerId) {
+  return scorableObjectives(state, id, "status").filter(
+    (objective) => objectiveProgress(state, id, objective) !== undefined,
+  );
+}
+
+/** Points of objective progress `after` has over `before`, counting only the objectives given. */
+function progressGain(
+  before: GameState,
+  after: GameState,
+  id: PlayerId,
+  objectives: string[],
+) {
+  let gain = 0;
+  for (const objective of objectives) {
+    const fraction = (state: GameState) => {
+      const progress = objectiveProgress(state, id, objective)!;
+      return Math.min(1, progress.have / progress.need);
+    };
+    const points = objectivesById[objective]?.points ?? 1;
+    gain += points * (fraction(after) - fraction(before));
+  }
+  return gain;
+}
+
+/** The state with one more of the player's destroyers in a system's space: cheap, untouched elsewhere. */
+function withShipIn(state: GameState, id: PlayerId, key: SystemKey): GameState {
+  const system = state.systems[key];
+  const group = system.space[id] ?? {};
+  const stack = group.destroyer ?? { count: 0, damaged: 0 };
+  return {
+    ...state,
+    systems: {
+      ...state.systems,
+      [key]: {
+        ...system,
+        space: {
+          ...system.space,
+          [id]: { ...group, destroyer: { ...stack, count: stack.count + 1 } },
+        },
+      },
+    },
+  };
+}
+
+/** The state with a technology added to the player's: cheap, untouched elsewhere. */
+function withTechnology(
+  state: GameState,
+  id: PlayerId,
+  tech: string,
+): GameState {
+  const player = state.players[id];
+  return {
+    ...state,
+    players: {
+      ...state.players,
+      [id]: { ...player, technologies: [...player.technologies, tech] },
+    },
+  };
+}
+
 // --- Technology -------------------------------------------------------------
 
 /** Technologies the player can research now without skips, best guess first. */
-export function technologyChoices(state: GameState, id: PlayerId): string[] {
+export function technologyChoices(
+  state: GameState,
+  id: PlayerId,
+  aim = DEFAULT_AIM,
+): string[] {
+  const aimed = aim ? measuredObjectives(state, id) : [];
   return researchableTechnologies(state, id)
     .filter((tech) => missingPrerequisites(state, id, tech.id).length === 0)
     .map((tech) => ({
       id: tech.id,
-      // Technologies with more prerequisites are generally stronger.
-      score: tech.prerequisites.length - (tech.unitUpgrade ? 0.5 : 0),
+      // Technologies with more prerequisites are generally stronger; those
+      // that advance an objective, such as a second faction technology, more so.
+      score:
+        tech.prerequisites.length -
+        (tech.unitUpgrade ? 0.5 : 0) +
+        aim *
+          TECH_OBJECTIVE_BONUS *
+          progressGain(state, withTechnology(state, id, tech.id), id, aimed),
     }))
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .map((tech) => tech.id);
@@ -284,6 +370,7 @@ export function tacticalTargets(
   limit: number,
   attackLimit = ATTACK_TARGETS,
   minOdds = MIN_ATTACK_ODDS,
+  aim = DEFAULT_AIM,
 ): SystemKey[] {
   const candidates = new Set<SystemKey>();
   for (const planet of Object.values(state.planets)) {
@@ -299,10 +386,17 @@ export function tacticalTargets(
   }
   const peaceful: { key: SystemKey; score: number }[] = [];
   const attacks: { key: SystemKey; score: number }[] = [];
+  const aimed = aim ? measuredObjectives(state, id) : [];
   for (const key of candidates) {
     const system = state.systems[key];
     if (!system?.onBoard || system.commandTokens.includes(id)) continue;
-    let score = 0.1;
+    // Systems where a ship advances an objective, such as a wormhole or
+    // Mecatol Rex for a secret, are worth simulating though they hold no planet.
+    let score =
+      0.1 +
+      aim *
+        SYSTEM_OBJECTIVE_BONUS *
+        Math.max(0, progressGain(state, withShipIn(state, id, key), id, aimed));
     for (const target of landingTargets(state, id, key)) {
       score += 1 + worthOf(state, target.planet) + (target.custodians ? 20 : 0);
     }
@@ -874,8 +968,12 @@ const TECHNOLOGY_CANDIDATES = 4;
 function researchWithSecond(
   state: GameState,
   id: PlayerId,
+  aim: number,
 ): StrategicPayload[] {
-  const choices = technologyChoices(state, id).slice(0, TECHNOLOGY_CANDIDATES);
+  const choices = technologyChoices(state, id, aim).slice(
+    0,
+    TECHNOLOGY_CANDIDATES,
+  );
   if (choices.length === 0) return [{ card: "technology" }];
   const options: StrategicPayload[] = choices.map((technology) => ({
     card: "technology",
@@ -902,6 +1000,7 @@ export function strategicActions(
   state: GameState,
   id: PlayerId,
   tokens: TokenTargets = DEFAULT_TOKEN_TARGETS,
+  aim = DEFAULT_AIM,
 ): GameAction[] {
   const player = state.players[id];
   const payloads: StrategicPayload[] = [];
@@ -966,7 +1065,7 @@ export function strategicActions(
         break;
       }
       case "technology":
-        payloads.push(...researchWithSecond(state, id));
+        payloads.push(...researchWithSecond(state, id, aim));
         break;
       case "imperial": {
         const publics = scoringOptions(state, id, "status").filter(
@@ -993,6 +1092,7 @@ export function secondaryActions(
   id: PlayerId,
   prompt: Extract<Prompt, { kind: "secondary" }>,
   tokens: TokenTargets = DEFAULT_TOKEN_TARGETS,
+  aim = DEFAULT_AIM,
 ): GameAction[] {
   const decline: GameAction = {
     type: "RESOLVE_SECONDARY",
@@ -1043,7 +1143,7 @@ export function secondaryActions(
     case "technology": {
       const payment = findPayment(state, id, 4, "resources");
       if (!payment) break;
-      for (const technology of technologyChoices(state, id).slice(
+      for (const technology of technologyChoices(state, id, aim).slice(
         0,
         TECHNOLOGY_CANDIDATES,
       )) {

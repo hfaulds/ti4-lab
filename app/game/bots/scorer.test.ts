@@ -4,6 +4,7 @@ import { playGame, waitingOn } from "../arena/arena";
 import { adjacentSystems, neighborsOf } from "../engine/board";
 import { applyAction } from "../engine";
 import { victoryPoints } from "../engine/control";
+import { objectiveProgress } from "../engine/objectives";
 import { openPrompts, totalTokens } from "../engine/helpers";
 import { botMove, play, testGame } from "../engine/testing";
 import { GameState } from "../types";
@@ -13,6 +14,7 @@ import {
   poolsAfterGaining,
   scoringActions,
   tacticalTargets,
+  technologyChoices,
 } from "./plans";
 import { scorerBot } from "./scorer";
 import { evaluate } from "./value";
@@ -289,5 +291,59 @@ describe("status scoring", () => {
     const next = play(state, id, first);
     expect(next.players[id].scoredSecrets).toContain("fsn");
     expect(next.players[id].actionCards).toHaveLength(0);
+  });
+});
+
+describe("aiming at objectives", () => {
+  /** Progress towards an objective as a fraction. */
+  const fraction = (state: GameState, id: number, objective: string) => {
+    const progress = objectiveProgress(state, id, objective)!;
+    return Math.min(1, progress.have / progress.need);
+  };
+
+  it("simulates empty systems that advance a held secret", () => {
+    const state = toActionTurn(testGame({ seed: 1 }));
+    const id = state.activePlayer!;
+    let found = 0;
+    for (const secret of ["lsc", "btgk", "te"]) {
+      const holding = immer(state, (draft) => {
+        draft.players[id].secretObjectives = [secret];
+        draft.publicObjectives = [];
+      });
+      const plain = tacticalTargets(holding, id, 8, 0, 0.5, 0);
+      for (const key of tacticalTargets(holding, id, 8, 0, 0.5, 1)) {
+        if (plain.includes(key)) continue;
+        const withShip = immer(holding, (draft) => {
+          draft.systems[key].space[id] = { destroyer: { count: 1, damaged: 0 } };
+        });
+        expect(fraction(withShip, id, secret)).toBeGreaterThan(
+          fraction(holding, id, secret),
+        );
+        found++;
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+
+  it("researches towards four technologies of one colour", () => {
+    const state = toActionTurn(testGame({ seed: 1 }));
+    const id = state.activePlayer!;
+    const holding = immer(state, (draft) => {
+      draft.players[id].secretObjectives = ["mlp"];
+      draft.publicObjectives = [];
+    });
+    const advances = (tech: string) =>
+      fraction(
+        immer(holding, (draft) => {
+          draft.players[id].technologies.push(tech);
+        }),
+        id,
+        "mlp",
+      ) > fraction(holding, id, "mlp");
+    // Technologies of a colour rise above unit upgrades of equal standing.
+    const firstAdvancing = (aim: number) =>
+      technologyChoices(holding, id, aim).findIndex(advances);
+    expect(firstAdvancing(1)).toBeGreaterThanOrEqual(0);
+    expect(firstAdvancing(1)).toBeLessThan(firstAdvancing(0));
   });
 });

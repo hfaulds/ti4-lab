@@ -8,11 +8,10 @@
  * Every seed is played once per rotation of the bots around the table, in
  * parallel child processes. Results are written to arena-results/ as JSON.
  */
-import { fork } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   compare,
@@ -27,7 +26,7 @@ import {
   Summary,
 } from "./arena";
 import { botNamed, bots } from "./bots";
-import type { WorkerRequest, WorkerResponse } from "./worker";
+import { playInWorkers } from "./workers";
 
 const { values: args } = parseArgs({
   options: {
@@ -79,43 +78,11 @@ async function runInWorkers(
   stop: () => boolean = () => false,
 ) {
   const queue = [...jobs];
-  const next = () => (stop() ? undefined : queue.shift());
-  if (workers <= 1) {
-    for (let job = next(); job; job = next()) {
-      onResult(await playGame(job, options));
-    }
-    return;
-  }
-  const workerPath = fileURLToPath(new URL("./worker.ts", import.meta.url));
-  await Promise.all(
-    Array.from({ length: Math.min(workers, jobs.length) }, async () => {
-      const child = fork(workerPath, [], { execArgv: ["--import", "tsx"] });
-      try {
-        for (let job = next(); job; job = next()) {
-          const request: WorkerRequest = { job, options };
-          const response = await new Promise<WorkerResponse>(
-            (resolve, reject) => {
-              child.once("message", (message) =>
-                resolve(message as WorkerResponse),
-              );
-              child.once("exit", (code) =>
-                reject(new Error(`Arena worker exited with code ${code}.`)),
-              );
-              child.send(request);
-            },
-          );
-          child.removeAllListeners("exit");
-          if (!response.ok) {
-            throw new Error(
-              `Seed ${response.job.seed} rotation ${response.job.rotation} failed:\n${response.error}`,
-            );
-          }
-          onResult(response.result);
-        }
-      } finally {
-        child.kill();
-      }
-    }),
+  await playInWorkers(
+    () => (stop() ? undefined : queue.shift()),
+    options,
+    Math.min(workers, jobs.length),
+    onResult,
   );
 }
 
@@ -323,7 +290,12 @@ async function main() {
 
   mkdirSync(args.out!, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const label = botNames.join("-vs-").replace(/[^\w.=-]+/g, "_");
+  const fullLabel = botNames.join("-vs-").replace(/[^\w.=-]+/g, "_");
+  // Long bot specs (tuned settings) exceed the file name limit: shorten with a hash.
+  const label =
+    fullLabel.length <= 120
+      ? fullLabel
+      : `${fullLabel.slice(0, 80)}-${createHash("sha1").update(fullLabel).digest("hex").slice(0, 10)}`;
   const file = join(args.out!, `${stamp}-${label}.json`);
   writeFileSync(
     file,

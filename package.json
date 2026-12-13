@@ -20,6 +20,7 @@
     "net:train": "tsx ./app/game/bots/net/train.ts",
     "cards:record": "tsx ./app/game/bots/cards/record.ts",
     "cards:analyze": "tsx ./app/game/bots/cards/analyze.ts",
+    "tune": "tsx ./app/game/bots/tune/spsa.ts",
     "sync-voices": "node sync-voices-wrangler.js"
   },
   "dependencies": {

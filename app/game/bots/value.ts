@@ -281,6 +281,8 @@ export function objectiveOutlook(
   state: GameState,
   id: PlayerId,
   extraProgress = 1,
+  /** Only these objectives, when given. */
+  only?: readonly string[],
 ) {
   const player = state.players[id];
   // Public objectives need every planet in the home system (LRR 61.16).
@@ -294,7 +296,10 @@ export function objectiveOutlook(
       .filter((o) => o.revealed && !o.scoredBy.includes(id) && canScorePublics)
       .map((o) => o.id),
     ...player.secretObjectives,
-  ].filter((o) => objectivesById[o]?.phase === "status");
+  ].filter(
+    (o) =>
+      objectivesById[o]?.phase === "status" && (!only || only.includes(o)),
+  );
   return candidates.map((objective) => {
     const points = objectivesById[objective]?.points ?? 1;
     const status = objectiveStatus(state, id, objective);

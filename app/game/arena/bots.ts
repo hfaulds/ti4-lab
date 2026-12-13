@@ -70,11 +70,25 @@ export const bots: Record<string, Bot> = Object.fromEntries(
 );
 
 /**
+ * Named scorer settings. "tuned" is the SPSA run of 12–13 Dec 2026
+ * (arena-results/tune/run1, block 3): +0.77 ± 0.07 VP per seat against
+ * "scorer:net=v4-td-large,netShare=0.5" over 600 games. More settings can
+ * follow it: "tuned:replies=0.5".
+ */
+export const PRESETS: Record<string, string> = {
+  tuned:
+    "net=v4-td-large,vp=13.77,objectiveMet=5.298,objectiveProgress=2.702,planetValue=0.9592,planet=0.4765,specialty=0.552,ready=0.1619,tradeGood=0.8216,commodity=0.2426,units=0.6731,tacticToken=0.8704,fleetToken=1.332,strategyToken=3.338,technology=3.152,actionCard=0.6118,secret=1.316,enemyUnits=0.6973,homeThreat=0.3268,extraProgress=0.8907,netShare=0.3076,attackOdds=0.4977,fleet=2,strategy=2,planCards=2.878",
+};
+
+/**
  * A bot by name. A scorer can be given different weights and options in its
  * name, so variants can be compared without code changes:
  * "scorer:units=1,ready=0.3" or "scorer:attacks=0,retreat=0,vote=0".
  */
 export function botNamed(name: string): Bot {
+  const [preset, extra] = name.split(":");
+  if (preset in PRESETS)
+    name = `scorer:${PRESETS[preset]}${extra ? `,${extra}` : ""}`;
   const [base, overrides] = name.split(":");
   if (base === "scorer" && overrides) {
     const weights: Weights = { ...DEFAULT_WEIGHTS };
@@ -101,6 +115,9 @@ export function botNamed(name: string): Bot {
           "followUp",
           "netShare",
           "explorePicks",
+          "plan",
+          "planCards",
+          "replies",
         ].includes(key)
       ) {
         options[
@@ -111,8 +128,17 @@ export function botNamed(name: string): Bot {
             | "followUp"
             | "netShare"
             | "explorePicks"
+            | "plan"
+            | "planCards"
+            | "replies"
         ] = value;
-      } else if (key === "retreat" || key === "vote" || key === "trade")
+      } else if (
+        key === "retreat" ||
+        key === "vote" ||
+        key === "trade" ||
+        key === "planCosts" ||
+        key === "planResearch"
+      )
         options[key] = value !== 0;
       else if (key in CARD_VALUES) {
         options.cards = { ...(options.cards ?? CARD_VALUES), [key]: value };
@@ -123,7 +149,7 @@ export function botNamed(name: string): Bot {
         };
       } else {
         throw new Error(
-          `Unknown scorer setting "${key}". Settings: net (a model's name), netShare, cards (a card model's name), explorePicks, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
+          `Unknown scorer setting "${key}". Settings: net (a model's name), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
         );
       }
     }

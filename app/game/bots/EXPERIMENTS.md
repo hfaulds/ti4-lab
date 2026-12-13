@@ -191,6 +191,99 @@ is worth well under the 0.1–0.2 VP per seat these runs can see.
 indicators are collinear, so a card's own error is meaningless. It now
 reports the error of card − average card.)
 
+## Round planner
+
+Where points were lost (6 all-v4-blend games, seeds 101–106, 306 seat
+status phases): 50% scored no public objective, and in 77% of those the
+nearest unmet one was over half done. 16% had two publics met, one wasted;
+16% had a secret met. Of the near misses, 73 of 129 were objectives paid
+for at status (sway_council 37, monument 18, then manipulate_law,
+golden_age, trade_routes, centralize_trade): `evaluate` counts exhausted
+planets towards costs, so the bot spends during the round what it needed
+to score.
+
+`planner.ts`: at a round's first decision each seat commits to the public
+and the secret nearest to scoring, judging costs from ready planets and
+trade goods as the status phase does. The scorer adds `plan` × Σ points ×
+progress of the targets to its value; strategy cards that help an unmet
+target gain `planCards` (3) × points still to go (technology: unit upgrade
+and colour objectives; construction: structures; leadership: tokens;
+trade and diplomacy: costs); research prompts are simulated. Off by
+default (`plan=0`).
+
+All seats planning (`plan=6`, same 6 seeds): 0.77 VP per status phase
+against 0.70; every game ended in victory against 4 of 6.
+
+Against the v4 blend, seeds 1–150, all factions, 300 games each:
+
+| plan | VP per seat | planets (it, opponent) |
+| --- | --- | --- |
+| 3 | +0.19 ± 0.08 | 6.8, 7.2 |
+| 6 | −0.02 ± 0.08 | 6.8, 7.2 |
+| 12 | −0.25 ± 0.09 | 6.6, 7.3 |
+
+Planning scores sooner (at round 2: 1.0 VP against 0.7 with `plan=6`) but
+gives up growth, and a heavy plan loses the lead by round 5.
+
+`plan=1.5` on the same seeds: −0.05 ± 0.08. Confirming `plan=3` on fresh
+seeds 1000–1299 (600 games): +0.06 ± 0.06, and fewer wins (279 against 321
+of 600 seats' worth). The +0.19 was mostly the luck of picking the best of
+three on one seed set. Planning as built is no real gain: what it gains
+in early points it loses in planets (6.8 against 7.2), and the early
+lead does not compound.
+
+Each part alone against the v4 blend, seeds 2000–2149, 300 games each:
+`planCards=3` +0.07 ± 0.08; `planResearch=1` +0.01 ± 0.01 (lone research
+prompts are rare: most research comes from the technology card, already
+simulated); `plan=3,planCosts=0` −0.03 ± 0.06; `plan=3` −0.13 ± 0.08. No
+part helps; holding back what pays for a cost is the one that leans
+negative. The planner stays off.
+
+## Opponent replies
+
+`replies=<share>`: after each of the 4 leading candidates, every opponent
+still acting gets one simulated tactical action against its likeliest
+target among systems holding the bot's units; the share given of the worst
+result's loss comes off the candidate's value. About 20% slower.
+
+Against the v4 blend, seeds 3000–3149: `replies=1` −0.51 ± 0.15 (stopped
+at 46 seeds: the worst case makes it timid); `replies=0.5` −0.02 ± 0.08.
+Off by default.
+
+## Automatic tuning (SPSA)
+
+`yarn tune --out DIR --hours H` tunes 24 settings at once (`tune/params.ts`):
+the 19 evaluation weights (multiplicative, ±20% probes), `netShare`,
+`attackOdds`, `fleet`, `strategy` and `planCards`. Each step perturbs every
+setting by ±c with random signs and plays + against − (3 seats each, both
+rotations of one seed); every setting moves by its sign times the VP margin.
+About 19 steps (38 games) a minute on 9 workers; state resumes from
+`state.json`. Run of 12–13 Dec in `arena-results/tune/run1`.
+
+| block | steps | against v4 blend | against previous block |
+| --- | --- | --- | --- |
+| 1 (2.5 h) | 2,922 | +1.18 ± 0.31 (34 games, stopped early, seeds 60000+) | |
+| 2 (+2.2 h) | 5,549 | +0.79 ± 0.08 (300 games, seeds 61000–61149) | +0.19 ± 0.09 (seeds 61500–61649) |
+| 3 (+1.5 h) | 6,436 | +0.77 ± 0.07 (600 games, seeds 62000–62299) | −0.07 ± 0.08 (seeds 63000–63149) |
+
+Tuning levelled off after block 2. Block 3 is the `tuned` preset
+(`--bots tuned,...`, `arena/bots.ts`); blocks 2 and 3 are equally strong.
+
+Against a different opponent, plain `scorer` (no network), seeds
+64000–64149: block 2 +1.04 ± 0.08, the v4 blend +0.18 ± 0.09. The gain is
+not tied to the opponent it was tuned against. `tuned` against
+`tuned:netShare=0`, seeds 65000–65149: +0.83 ± 0.09, so the network still
+matters with the tuned weights.
+Block 2 against the blend: 21.3% wins against 12.0%, 7.1 VP against 6.3,
+more activations (16.5 against 15.0) and more planets (7.2 against 6.8).
+
+What moved (block 2, against defaults): strategy tokens ×2.7, enemy units
+×1.5, vp ×1.3, technology ×1.2, fleet tokens ×1.2, units ×0.64, action cards
+×0.8, `fleet` 4 → 2 (fill the fleet pool to only 2 tokens, not 4, leaving more for tactics), `netShare`
+0.5 → 0.31 (lean less on the network), `attackOdds` 0.6 → 0.50 and
+`planCards` 0 → 2.9 (the planner's card bonus, which alone measured
++0.07, helps once the rest is tuned). Everything else stayed within ±15%.
+
 ## Observations
 
 - Bots often pass with 2–7 tactic tokens unspent. That looked like waste, but

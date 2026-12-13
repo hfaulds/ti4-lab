@@ -59,6 +59,13 @@ import { CardModel, cardValue, contextOf } from "./cards/model";
 import { explorationPick } from "./cards/picks";
 import { strategyKind } from "../engine/strategic";
 import { Network, predictRaw } from "./net/mlp";
+import {
+  planCardBonus,
+  planProgress,
+  planRound,
+  planStands,
+  RoundPlan,
+} from "./planner";
 
 export type ScorerOptions = {
   weights: Weights;
@@ -91,6 +98,24 @@ export type ScorerOptions = {
   explorePicks: number;
   /** Learned card values to pick strategy cards by, in place of the fixed ranking. */
   cardModel?: CardModel;
+  /**
+   * Value per point of the round plan's targets, times how near each is to
+   * being scored by the status phase (see `planner.ts`). 0 plans nothing.
+   */
+  plan: number;
+  /** Whether objectives paid for at status count in the plan's value: holding back what pays for them. */
+  planCosts: boolean;
+  /** Card value per point of a plan target a strategy card helps towards, still to go. */
+  planCards: number;
+  /** Simulate research choices, so that one advancing a plan target can win. */
+  planResearch: boolean;
+  /**
+   * Share of the worst opponent reply's damage taken off the leading
+   * candidates: after each, every opponent still acting gets one tactical
+   * action against the player's units, and the worst for the player counts.
+   * 0 assumes nobody answers.
+   */
+  replies: number;
 };
 
 export const DEFAULT_SCORER: ScorerOptions = {
@@ -106,6 +131,11 @@ export const DEFAULT_SCORER: ScorerOptions = {
   followUp: 0,
   netShare: 1,
   explorePicks: 0,
+  plan: 0,
+  planCosts: true,
+  planCards: 0,
+  planResearch: false,
+  replies: 0,
 };
 
 /** Steps a simulated tactical action may take before it is abandoned. */
@@ -116,6 +146,12 @@ const FOLLOW_UP_CANDIDATES = 3;
 const MAX_VOTE_OUTCOMES = 8;
 /** Dice samples averaged for a tactical action that leads to combat. */
 const COMBAT_SAMPLES = 4;
+/** Candidates whose opponent replies are simulated. */
+const REPLY_CANDIDATES = 4;
+/** Systems each opponent's reply is chosen from, before keeping those that hit the player. */
+const REPLY_SCAN = 8;
+/** Technologies simulated for a research prompt, when the bot has a plan. */
+const RESEARCH_CANDIDATES = 6;
 /** Retreat when the odds of winning a space combat fall below this. */
 const RETREAT_ODDS = 0.25;
 
@@ -129,6 +165,19 @@ function contested(state: GameState, id: PlayerId, key: SystemKey) {
         (other) =>
           other !== id && totalUnits(state.planets[name].units[other]) > 0,
       ),
+    )
+  );
+}
+
+/** Whether the player has ships in a system, or units on its planets. */
+function holdsUnitsOf(state: GameState, id: PlayerId, key: SystemKey) {
+  const system = state.systems[key];
+  return (
+    totalUnits(system.space[id]) > 0 ||
+    system.planets.some(
+      (name) =>
+        state.planets[name].controller === id ||
+        totalUnits(state.planets[name].units[id]) > 0,
     )
   );
 }
@@ -203,11 +252,35 @@ export function scorerBot(
     netShare,
     explorePicks,
     cardModel,
+    plan: planWeight,
+    planCosts,
+    planCards,
+    planResearch,
+    replies,
   } = {
     ...DEFAULT_SCORER,
     ...options,
   };
+  const planning = planWeight > 0 || planCards > 0 || planResearch;
+  /** Each seat's plan for the round, made from the real game, never a simulation. */
+  const plans = new Map<PlayerId, RoundPlan>();
+  function updatePlan(state: GameState, id: PlayerId) {
+    if (!planning) return;
+    const current = plans.get(id);
+    if (!current || !planStands(state, id, current))
+      plans.set(id, planRound(state, id));
+  }
+
   const value = (state: GameState, id: PlayerId) => {
+    const plan = planWeight ? plans.get(id) : undefined;
+    const planned =
+      plan && !state.players[id].eliminated
+        ? planWeight * planProgress(state, id, plan, planCosts)
+        : 0;
+    return planned + baseValue(state, id);
+  };
+
+  const baseValue = (state: GameState, id: PlayerId) => {
     if (!network || state.players[id].eliminated) {
       return evaluate(state, id, weights);
     }
@@ -310,6 +383,21 @@ export function scorerBot(
         }
         return baselineFor(state, id);
       case "research":
+        // With a plan, simulate the likeliest choices: one may advance a target.
+        if (planResearch && prompt.count === 1 && !simulated) {
+          const chosen = best(
+            state,
+            id,
+            technologyChoices(state, id)
+              .slice(0, RESEARCH_CANDIDATES)
+              .map((technology) => ({
+                type: "RESEARCH",
+                promptId: prompt.id,
+                research: [{ technology }],
+              })),
+          );
+          if (chosen) return chosen;
+        }
         return {
           type: "RESEARCH",
           promptId: prompt.id,
@@ -473,6 +561,43 @@ export function scorerBot(
     return best - base;
   }
 
+  /**
+   * How much the worst single tactical action an opponent could answer with
+   * would cost the player, from a position: each opponent still acting
+   * attacks its likeliest target among systems holding the player's units.
+   */
+  function replyLoss(end: GameState, id: PlayerId, salt: number) {
+    if (end.phase !== "action") return 0;
+    const base = value(end, id);
+    let worst = base;
+    for (const opponent of end.seating) {
+      if (opponent === id) continue;
+      const player = end.players[opponent];
+      if (player.passed || player.eliminated || player.pools.tactic <= 0)
+        continue;
+      const turn = immer(end, (draft) => {
+        draft.activePlayer = opponent;
+        draft.actionsThisTurn = 0;
+        draft.prompts = [];
+        draft.pending = undefined;
+        draft.tactical = undefined;
+        draft.strategic = undefined;
+        draft.transactions = [];
+      });
+      const target = tacticalTargets(
+        turn,
+        opponent,
+        REPLY_SCAN,
+        attacks,
+        attackOdds,
+      ).find((key) => holdsUnitsOf(turn, id, key));
+      if (target === undefined) continue;
+      const result = playOut(turn, opponent, target, salt + opponent * 101);
+      if (result) worst = Math.min(worst, value(result.state, id));
+    }
+    return base - worst;
+  }
+
   function playOut(
     state: GameState,
     id: PlayerId,
@@ -628,6 +753,15 @@ export function scorerBot(
         candidate.score += followUp * followUpGain(candidate.end!, id);
       }
     }
+    if (replies > 0) {
+      const leaders = [...candidates]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, REPLY_CANDIDATES);
+      leaders.forEach((candidate, i) => {
+        candidate.score -=
+          replies * replyLoss(candidate.end ?? state, id, 7919 * (i + 1));
+      });
+    }
     let chosen: Candidate | undefined;
     for (const candidate of candidates) {
       if (!chosen || candidate.score > chosen.score) chosen = candidate;
@@ -639,6 +773,7 @@ export function scorerBot(
     name,
     description,
     decide(state, seat) {
+      updatePlan(state, seat);
       const [prompt] = openPrompts(state);
       if (!prompt && state.transactions.some((t) => t.to === seat)) {
         return answerOffer(state, seat);
@@ -652,13 +787,16 @@ export function scorerBot(
         const cards = availableStrategyCards(state);
         const context = cardModel && contextOf(cardModel, features(state, seat));
         const faction = state.players[seat].faction;
+        const plan = planCards ? plans.get(seat) : undefined;
+        const planned = (card: string) =>
+          plan ? planCards * planCardBonus(state, seat, plan, strategyKind(card)) : 0;
         return {
           type: "PICK_STRATEGY_CARD",
           card: cards
             .map((card) => ({
               card,
               score:
-                cardModel && context
+                (cardModel && context
                   ? cardValue(
                       cardModel,
                       context,
@@ -666,7 +804,8 @@ export function scorerBot(
                       strategyKind(card),
                       state.strategyCardBonus[card] ?? 0,
                     )
-                  : cardPreference(state, seat, card, cardValues),
+                  : cardPreference(state, seat, card, cardValues)) +
+                planned(card),
             }))
             .sort((a, b) => b.score - a.score)[0].card,
         };

@@ -10,6 +10,7 @@ import { ActionResult, applyAction } from "../engine";
 import { scoredObjectives, victoryPoints } from "../engine/control";
 import { openPrompts } from "../engine/helpers";
 import { botMove, TEST_FACTIONS, testGame } from "../engine/testing";
+import { draftedMap } from "./maps";
 import { RecordedMove } from "../history";
 import { GameState } from "../types";
 import { botNamed } from "./bots";
@@ -27,9 +28,15 @@ export type ArenaOptions = {
    * seed's factions are the same in every rotation.
    */
   factions?: FactionPool;
+  /**
+   * The board: "drafted", a balanced Milty map drawn by the seed (the
+   * default), or "fixed", the one test map every game used before.
+   */
+  maps?: MapPool;
 };
 
 export type FactionPool = "test" | "all";
+export type MapPool = "drafted" | "fixed";
 
 export const DEFAULT_OPTIONS: ArenaOptions = {
   victoryPoints: 10,
@@ -148,7 +155,10 @@ export const BASE_FACTIONS: FactionId[] = [
   ),
 ];
 
-export function factionsFor(seed: number, pool: FactionPool = "test"): FactionId[] {
+export function factionsFor(
+  seed: number,
+  pool: FactionPool = "test",
+): FactionId[] {
   if (pool === "all") {
     // A seeded shuffle, so the seed alone decides who plays.
     let s = (seed * 2654435761) | 0 || 1;
@@ -214,6 +224,7 @@ export async function playGame(
     seed: job.seed,
     factions,
     victoryPoints: options.victoryPoints,
+    map: options.maps === "fixed" ? undefined : draftedMap(job.seed),
   });
   const lineup = job.lineup.map(botNamed);
   const stats = lineup.map(() => ({
@@ -424,10 +435,18 @@ export function pace(games: GameResult[]): Pace {
   const maxRound = Math.max(0, ...games.map((g) => g.rounds));
   return {
     leaderByRound: Array.from({ length: maxRound }, (_, round) =>
-      mean(games.map((g) => Math.max(...g.seats.map((s) => s.vpByRound[round] ?? s.vp)))),
+      mean(
+        games.map((g) =>
+          Math.max(...g.seats.map((s) => s.vpByRound[round] ?? s.vp)),
+        ),
+      ),
     ),
     wonByRound: Array.from({ length: maxRound }, (_, round) =>
-      mean(games.map((g) => (g.endReason === "victory" && g.rounds <= round + 1 ? 1 : 0))),
+      mean(
+        games.map((g) =>
+          g.endReason === "victory" && g.rounds <= round + 1 ? 1 : 0,
+        ),
+      ),
     ),
     winnerSources: meanSources(
       games.flatMap((g) => g.seats.filter((s) => s.won).map((s) => s.sources)),
@@ -498,9 +517,13 @@ export function summarize(games: GameResult[]): Summary {
       ),
       meanObjectives: mean(seats.map((s) => s.objectives)),
       meanSources: meanSources(seats.map((s) => s.sources)),
-      supportShare: mean(seats.map((s) => (s.supportRound !== undefined ? 1 : 0))),
+      supportShare: mean(
+        seats.map((s) => (s.supportRound !== undefined ? 1 : 0)),
+      ),
       meanSupportRound: mean(
-        seats.flatMap((s) => (s.supportRound !== undefined ? [s.supportRound] : [])),
+        seats.flatMap((s) =>
+          s.supportRound !== undefined ? [s.supportRound] : [],
+        ),
       ),
       meanPlanets: mean(seats.map((s) => s.planets)),
       meanActions: Object.fromEntries(

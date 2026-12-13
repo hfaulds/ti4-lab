@@ -353,6 +353,7 @@ export function scoreStatusObjectives(
   publicObjective?: string,
   secretObjective?: string,
   payment?: ObjectivePayment,
+  secretPayment?: ObjectivePayment,
 ) {
   if (publicObjective) {
     requireObjectivePhase(publicObjective, "status");
@@ -368,7 +369,12 @@ export function scoreStatusObjectives(
       state.players[id].secretObjectives.includes(secretObjective),
       "That is not one of your secret objectives.",
     );
-    scoreObjective(state, id, secretObjective, publicObjective ? undefined : payment);
+    scoreObjective(
+      state,
+      id,
+      secretObjective,
+      publicObjective ? secretPayment : (secretPayment ?? payment),
+    );
   }
   if (!publicObjective && !secretObjective) {
     log(state, `${playerName(state, id)} scored no objectives.`, { player: id });

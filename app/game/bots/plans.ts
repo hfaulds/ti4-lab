@@ -172,11 +172,10 @@ export function scoringActions(state: GameState, id: PlayerId): GameAction[] {
     ...options.filter((o) => secrets.has(o.objective)),
     undefined,
   ];
+  // Two payments can draw on the same planets or goods: an unaffordable pair
+  // is rejected by the engine and the next option is tried.
   const pairs = publics.flatMap((pub) =>
-    secretOptions
-      // Only the public objective is paid for when both are scored.
-      .filter((secret) => !(pub && secret?.payment))
-      .map((secret) => ({ pub, secret })),
+    secretOptions.map((secret) => ({ pub, secret })),
   );
   pairs.sort(
     (a, b) =>
@@ -188,7 +187,8 @@ export function scoringActions(state: GameState, id: PlayerId): GameAction[] {
     type: "SCORE_OBJECTIVES",
     publicObjective: pub?.objective,
     secretObjective: secret?.objective,
-    payment: pub?.payment ?? secret?.payment,
+    payment: pub ? pub.payment : secret?.payment,
+    secretPayment: pub ? secret?.payment : undefined,
   }));
 }
 

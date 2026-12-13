@@ -11,6 +11,7 @@ import {
   landingTargets,
   movementFor,
   poolsAfterGaining,
+  scoringActions,
   tacticalTargets,
 } from "./plans";
 import { scorerBot } from "./scorer";
@@ -257,4 +258,36 @@ describe("scorer", () => {
       of(bot).reduce((sum, s) => sum + s.vp, 0) / of(bot).length;
     expect(meanVp("scorer")).toBeGreaterThan(meanVp("baseline") + 2);
   }, 120_000);
+});
+
+describe("status scoring", () => {
+  it("scores a public objective and a paid secret together", () => {
+    let state = testGame({ seed: 3 });
+    while (!openPrompts(state).some((p) => p.kind === "scoreObjectives")) {
+      const move = botMove(state)!;
+      state = play(state, move.player, move.action);
+    }
+    const id = openPrompts(state).find((p) => p.kind === "scoreObjectives")!
+      .player;
+    state = immer(state, (draft) => {
+      const player = draft.players[id];
+      player.secretObjectives = ["fsn"];
+      player.tradeGoods = 5;
+      player.actionCards = draft.decks.actionCards.draw.splice(0, 5);
+      draft.publicObjectives.push({
+        id: "trade_routes",
+        revealed: true,
+        scoredBy: [],
+      });
+    });
+
+    const [first] = scoringActions(state, id);
+    expect(first).toMatchObject({
+      publicObjective: expect.any(String),
+      secretObjective: "fsn",
+    });
+    const next = play(state, id, first);
+    expect(next.players[id].scoredSecrets).toContain("fsn");
+    expect(next.players[id].actionCards).toHaveLength(0);
+  });
 });

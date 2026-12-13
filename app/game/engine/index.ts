@@ -283,6 +283,7 @@ function perform(state: GameState, id: PlayerId, action: GameAction) {
         action.publicObjective,
         action.secretObjective,
         action.payment,
+        action.secretPayment,
       );
       return;
     }

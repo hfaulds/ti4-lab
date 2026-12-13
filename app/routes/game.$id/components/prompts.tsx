@@ -502,6 +502,7 @@ export function ScoreObjectives({
   const [publicObjective, setPublic] = useState<string | null>(null);
   const [secretObjective, setSecret] = useState<string | null>(null);
   const [payment, setPayment] = useState<ObjectivePayment>({});
+  const [secretPayment, setSecretPayment] = useState<ObjectivePayment>({});
 
   const candidates = scorableObjectives(state, prompt.player, "status").filter(
     (id) => !isHidden(id),
@@ -522,7 +523,6 @@ export function ScoreObjectives({
   };
   const publics = candidates.filter((id) => !me.secretObjectives.includes(id));
   const secrets = candidates.filter((id) => me.secretObjectives.includes(id));
-  const paid = publicObjective ?? secretObjective;
 
   return (
     <Stack gap="xs">
@@ -553,7 +553,7 @@ export function ScoreObjectives({
         value={secretObjective}
         onChange={(value) => {
           setSecret(value);
-          setPayment({});
+          setSecretPayment({});
         }}
       />
       {secretObjective && (
@@ -561,13 +561,22 @@ export function ScoreObjectives({
           {objectivesById[secretObjective].text}
         </Text>
       )}
-      {paid && (
+      {publicObjective && (
         <ObjectiveCost
           view={view}
           player={prompt.player}
-          objective={paid}
+          objective={publicObjective}
           value={payment}
           onChange={setPayment}
+        />
+      )}
+      {secretObjective && (
+        <ObjectiveCost
+          view={view}
+          player={prompt.player}
+          objective={secretObjective}
+          value={secretPayment}
+          onChange={setSecretPayment}
         />
       )}
       <Button
@@ -577,7 +586,8 @@ export function ScoreObjectives({
               type: "SCORE_OBJECTIVES",
               publicObjective: publicObjective ?? undefined,
               secretObjective: secretObjective ?? undefined,
-              payment,
+              payment: publicObjective ? payment : secretPayment,
+              secretPayment: publicObjective ? secretPayment : undefined,
             },
             prompt.player,
           )

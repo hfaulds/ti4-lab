@@ -125,6 +125,80 @@ const capitalShipsIn = (state: GameState, id: PlayerId, system: SystemState) =>
 const achieved = (state: GameState, id: PlayerId, objective: string) =>
   !!state.players[id].achievements?.includes(objective);
 
+const factionTechnologies = (state: GameState, id: PlayerId) =>
+  state.players[id].technologies.filter(
+    (tech) =>
+      technologiesById[tech]?.faction &&
+      !technologiesById[tech].name.startsWith("Valefar Assimilator"),
+  ).length;
+
+const mostOfOneColor = (state: GameState, id: PlayerId) =>
+  Math.max(0, ...Object.values(ownedColors(state, id)));
+
+const wormholeTypesReached = (state: GameState, id: PlayerId) => {
+  const fleets = systemsWithShips(state, id);
+  return (["ALPHA", "BETA"] as const).filter((type) =>
+    fleets.some((sys) => wormholesOf(sys).includes(type)),
+  ).length;
+};
+
+const besideAnomaly = (state: GameState, system: SystemState) =>
+  adjacentSystems(state, system.key).some(
+    (key) => anomaliesOf(state.systems[key]).length > 0,
+  );
+
+const hasOthersDock = (state: GameState, id: PlayerId, system: SystemState) =>
+  state.seating.some(
+    (other) =>
+      other !== id &&
+      (countOf(system.space[other], "spacedock") > 0 ||
+        system.planets.some(
+          (p) => countOf(state.planets[p].units[other], "spacedock") > 0,
+        )),
+  );
+
+const besideOthersHome = (state: GameState, id: PlayerId, system: SystemState) =>
+  adjacentSystems(state, system.key).some((key) => {
+    const home = state.systems[key].homeOf;
+    return home !== undefined && home !== id;
+  });
+
+/** Mecatol Rex held, plus up to three ships in its system: four when met. */
+const seatOfEmpire = (state: GameState, id: PlayerId) => {
+  const mecatol = state.planets[MECATOL_REX];
+  if (!mecatol) return 0;
+  return (
+    (mecatol.controller === id ? 1 : 0) +
+    Math.min(3, totalUnits(state.systems[mecatol.system].space[id], isShip))
+  );
+};
+
+/** How many systems' moves a player's nearest ships are from one passing the test, up to the cap. */
+function stepsTo(
+  state: GameState,
+  id: PlayerId,
+  test: (system: SystemState) => boolean,
+  cap: number,
+) {
+  let frontier = systemsWithShips(state, id).map((sys) => sys.key);
+  const seen = new Set(frontier);
+  for (let steps = 0; steps < cap; steps++) {
+    if (frontier.some((key) => test(state.systems[key]))) return steps;
+    frontier = frontier
+      .flatMap((key) => adjacentSystems(state, key))
+      .filter((key) => !seen.has(key) && seen.add(key));
+  }
+  return cap;
+}
+
+/** Progress for "ships in a system passing the test": nearer is further along. */
+const NEAR_STEPS = 3;
+const nearness = (
+  state: GameState,
+  id: PlayerId,
+  test: (system: SystemState) => boolean,
+): [number, number] => [NEAR_STEPS - stepsTo(state, id, test, NEAR_STEPS), NEAR_STEPS];
+
 const REQUIREMENTS: Record<string, Requirement> = {
   // Stage I
   corner: { check: (s, id) => mostOfOneTrait(s, id) >= 4 },
@@ -235,36 +309,12 @@ const REQUIREMENTS: Record<string, Requirement> = {
   },
 
   // Secret objectives
-  ans: {
-    check: (s, id) =>
-      s.players[id].technologies.filter(
-        (tech) =>
-          technologiesById[tech]?.faction &&
-          !technologiesById[tech].name.startsWith("Valefar Assimilator"),
-      ).length >= 2,
-  },
-  btgk: {
-    check: (s, id) => {
-      const fleets = systemsWithShips(s, id);
-      return (
-        fleets.some((sys) => wormholesOf(sys).includes("ALPHA")) &&
-        fleets.some((sys) => wormholesOf(sys).includes("BETA"))
-      );
-    },
-  },
+  ans: { check: (s, id) => factionTechnologies(s, id) >= 2 },
+  btgk: { check: (s, id) => wormholeTypesReached(s, id) >= 2 },
   ctr: { check: (s, id) => systemsWithShips(s, id).length >= 6 },
   csl: {
     check: (s, id) =>
-      systemsWithShips(s, id).some((sys) =>
-        s.seating.some(
-          (other) =>
-            other !== id &&
-            (countOf(sys.space[other], "spacedock") > 0 ||
-              sys.planets.some(
-                (p) => countOf(s.planets[p].units[other], "spacedock") > 0,
-              )),
-        ),
-      ),
+      systemsWithShips(s, id).some((sys) => hasOthersDock(s, id, sys)),
   },
   dtgs: { check: (s, id) => achieved(s, id, "dtgs") },
   eap: { check: (s, id) => unitsOnBoard(s, id, "pds") >= 4 },
@@ -274,32 +324,18 @@ const REQUIREMENTS: Record<string, Requirement> = {
   gamf: { check: (s, id) => unitsOnBoard(s, id, "dreadnought") >= 5 },
   lsc: {
     check: (s, id) =>
-      systemsWithShips(s, id).filter((sys) =>
-        adjacentSystems(s, sys.key).some(
-          (key) => anomaliesOf(s.systems[key]).length > 0,
-        ),
-      ).length >= 3,
+      systemsWithShips(s, id).filter((sys) => besideAnomaly(s, sys)).length >=
+      3,
   },
   mew: { check: (s, id) => achieved(s, id, "mew") },
-  mlp: { check: (s, id) => colorsWithAtLeast(s, id, 4) >= 1 },
+  mlp: { check: (s, id) => mostOfOneColor(s, id) >= 4 },
   mrm: { check: (s, id) => planetsWithTrait(s, id, "HAZARDOUS") >= 4 },
   mp: { check: (s, id) => planetsWithTrait(s, id, "INDUSTRIAL") >= 4 },
-  ose: {
-    check: (s, id) => {
-      const mecatol = s.planets[MECATOL_REX];
-      if (mecatol?.controller !== id) return false;
-      return totalUnits(s.systems[mecatol.system].space[id], isShip) >= 3;
-    },
-  },
+  ose: { check: (s, id) => seatOfEmpire(s, id) >= 4 },
   sar: { check: (s, id) => achieved(s, id, "sar") },
   te: {
     check: (s, id) =>
-      systemsWithShips(s, id).some((sys) =>
-        adjacentSystems(s, sys.key).some((key) => {
-          const home = s.systems[key].homeOf;
-          return home !== undefined && home !== id;
-        }),
-      ),
+      systemsWithShips(s, id).some((sys) => besideOthersHome(s, id, sys)),
   },
   ttfd: { check: (s, id) => achieved(s, id, "ttfd") },
   uf: { check: (s, id) => achieved(s, id, "uf") },
@@ -416,6 +452,16 @@ const PROGRESS: Record<string, (s: GameState, id: PlayerId) => [number, number]>
   gamf: (s, id) => [unitsOnBoard(s, id, "dreadnought"), 5],
   mrm: (s, id) => [planetsWithTrait(s, id, "HAZARDOUS"), 4],
   mp: (s, id) => [planetsWithTrait(s, id, "INDUSTRIAL"), 4],
+  ans: (s, id) => [factionTechnologies(s, id), 2],
+  btgk: (s, id) => [wormholeTypesReached(s, id), 2],
+  csl: (s, id) => nearness(s, id, (sys) => hasOthersDock(s, id, sys)),
+  lsc: (s, id) => [
+    systemsWithShips(s, id).filter((sys) => besideAnomaly(s, sys)).length,
+    3,
+  ],
+  mlp: (s, id) => [mostOfOneColor(s, id), 4],
+  ose: (s, id) => [seatOfEmpire(s, id), 4],
+  te: (s, id) => nearness(s, id, (sys) => besideOthersHome(s, id, sys)),
 };
 
 /** How far a player is towards a count-based objective, if it is one. */

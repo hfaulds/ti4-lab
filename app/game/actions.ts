@@ -210,7 +210,10 @@ export type GameAction =
       type: "SCORE_OBJECTIVES";
       publicObjective?: string;
       secretObjective?: string;
+      /** Pays the public objective, or the secret when it is scored alone. */
       payment?: ObjectivePayment;
+      /** Pays the secret objective when a public one is scored too. */
+      secretPayment?: ObjectivePayment;
     }
   | { type: "SCORE_OBJECTIVE"; objective: string; payment?: ObjectivePayment }
   | { type: "REDISTRIBUTE"; pools: CommandPools }

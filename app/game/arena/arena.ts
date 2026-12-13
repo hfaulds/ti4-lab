@@ -216,7 +216,11 @@ export async function playGame(
   job: GameJob,
   options: ArenaOptions = DEFAULT_OPTIONS,
   /** Sees every position reached, after each move, with the moves so far. */
-  observe?: (state: GameState, moves: number) => void,
+  observe?: (
+    state: GameState,
+    moves: number,
+    move: { player: PlayerId; action: GameAction },
+  ) => void,
 ): Promise<GameResult> {
   const started = performance.now();
   const factions = factionsFor(job.seed, options.factions);
@@ -304,7 +308,7 @@ export async function playGame(
       tally[action!.type] = (tally[action!.type] ?? 0) + 1;
     }
     moves++;
-    observe?.(state, moves);
+    observe?.(state, moves, { player, action: action! });
     if (options.saveMoves) {
       recorded.push({ version: state.version, player, action: action! });
     }

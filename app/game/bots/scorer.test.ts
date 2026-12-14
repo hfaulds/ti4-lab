@@ -17,7 +17,7 @@ import {
   technologyChoices,
 } from "./plans";
 import { scorerBot } from "./scorer";
-import { evaluate } from "./value";
+import { closingCardBonus, evaluate } from "./value";
 
 /** Plays baseline moves until the active player starts an action-phase turn. */
 function toActionTurn(state: GameState): GameState {
@@ -291,6 +291,35 @@ describe("status scoring", () => {
     const next = play(state, id, first);
     expect(next.players[id].scoredSecrets).toContain("fsn");
     expect(next.players[id].actionCards).toHaveLength(0);
+  });
+});
+
+describe("closing out the game", () => {
+  /** A player on `points` who can pay for Negotiate Trade Routes (1 point). */
+  function nearWin(points: number, tradeGoods = 5) {
+    const state = toActionTurn(testGame({ seed: 3 }));
+    const id = state.activePlayer!;
+    return {
+      id,
+      state: immer(state, (draft) => {
+        draft.players[id].bonusVictoryPoints = points;
+        draft.players[id].tradeGoods = tradeGoods;
+        draft.publicObjectives.push({
+          id: "trade_routes",
+          revealed: true,
+          scoredBy: [],
+        });
+      }),
+    };
+  }
+  it("prefers Imperial, then early initiative, when it can win this round", () => {
+    const { state, id } = nearWin(9);
+    expect(closingCardBonus(state, id, "pok8imperial")).toBe(1);
+    expect(closingCardBonus(state, id, "pok1leadership")).toBe(1);
+    expect(closingCardBonus(state, id, "pok7technology")).toBeCloseTo(2 / 8);
+    const short = nearWin(8);
+    expect(closingCardBonus(short.state, short.id, "pok8imperial")).toBe(0);
+    expect(closingCardBonus(short.state, short.id, "pok1leadership")).toBe(0);
   });
 });
 

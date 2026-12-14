@@ -6,7 +6,7 @@
  * Only reads what the player could see: the board, their own hand and pools.
  */
 import { PlayerId } from "~/types";
-import { objectivesById } from "../data";
+import { objectivesById, strategyCardsById } from "../data";
 import { UnitType } from "../data/types";
 import {
   adjacentSystems,
@@ -24,6 +24,7 @@ import {
 } from "../engine/board";
 import { victoryPoints } from "../engine/control";
 import { countOf, unitOf, unitTypes } from "../engine/helpers";
+import { strategyKind } from "../engine/strategic";
 import { objectiveProgress, objectiveStatus } from "../engine/objectives";
 import { GameState, SystemKey } from "../types";
 
@@ -340,7 +341,11 @@ export function objectiveOutlook(
   return candidates.map((objective) => {
     const points = objectivesById[objective]?.points ?? 1;
     const status = objectiveStatus(state, id, objective);
-    const progress = objectiveProgress(state, id, objective);
+    // Positional objectives keep their own measure, scaled by `extraProgress`,
+    // as the value network's features were made with it.
+    const progress = POSITIONAL_PROGRESS[objective]
+      ? undefined
+      : objectiveProgress(state, id, objective);
     const fraction =
       status.met === true
         ? 1
@@ -352,6 +357,27 @@ export function objectiveOutlook(
               : Math.min(1, POSITIONAL_PROGRESS[objective]?.(state, id) ?? 0));
     return { objective, points, met: status.met === true, fraction };
   });
+}
+
+/**
+ * Points the player could score at the next status phase from objectives met
+ * now: the best public and the best secret, as only one of each is scored.
+ */
+export function readyPoints(
+  state: GameState,
+  id: PlayerId,
+  outlooks: ReturnType<typeof objectiveOutlook>,
+) {
+  const secrets = new Set(state.players[id].secretObjectives);
+  let publicPoints = 0;
+  let secretPoints = 0;
+  for (const outlook of outlooks) {
+    if (!outlook.met) continue;
+    if (secrets.has(outlook.objective))
+      secretPoints = Math.max(secretPoints, outlook.points);
+    else publicPoints = Math.max(publicPoints, outlook.points);
+  }
+  return publicPoints + secretPoints;
 }
 
 export function evaluate(
@@ -398,4 +424,30 @@ export function evaluate(
     }
   }
   return value;
+}
+
+/**
+ * How much a strategy card helps a player who could win this round: 1 for
+ * Imperial when scoring a public with it (and the point for holding Mecatol
+ * Rex) reaches the winning total, which wins in the action phase; otherwise,
+ * when the objectives ready to score do, more the earlier the card scores in
+ * the status phase. 0 when the player cannot win this round.
+ */
+export function closingCardBonus(state: GameState, id: PlayerId, card: string) {
+  const need = state.options.victoryPoints - victoryPoints(state, id);
+  const outlooks = objectiveOutlook(state, id);
+  if (strategyKind(card) === "imperial") {
+    const secrets = new Set(state.players[id].secretObjectives);
+    const publicPoints = Math.max(
+      0,
+      ...outlooks
+        .filter((o) => o.met && !secrets.has(o.objective))
+        .map((o) => o.points),
+    );
+    const mecatol = state.planets[MECATOL_REX]?.controller === id ? 1 : 0;
+    if (publicPoints > 0 && publicPoints + mecatol >= need) return 1;
+  }
+  if (readyPoints(state, id, outlooks) < need) return 0;
+  const initiative = strategyCardsById[card]?.initiative ?? 8;
+  return (9 - initiative) / 8;
 }

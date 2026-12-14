@@ -52,7 +52,13 @@ import {
   tacticalTargets,
   technologyChoices,
 } from "./plans";
-import { DEFAULT_WEIGHTS, evaluate, unitWorth, Weights } from "./value";
+import {
+  closingCardBonus,
+  DEFAULT_WEIGHTS,
+  evaluate,
+  unitWorth,
+  Weights,
+} from "./value";
 import { features } from "./net/features";
 import { networkNamed } from "./net/models";
 import { CardModel, cardValue, contextOf } from "./cards/model";
@@ -133,6 +139,11 @@ export type ScorerOptions = {
    * second faction technology. 0 ignores them.
    */
   aim: number;
+  /**
+   * Added to a strategy card's value, times how much it helps a bot that
+   * could win this round (`closingCardBonus`). 0 ignores it.
+   */
+  closingCards: number;
 };
 
 /** The value network the scorer uses unless told otherwise. */
@@ -167,6 +178,7 @@ export const DEFAULT_SCORER: ScorerOptions = {
   supportVp: 7,
   supportLead: 1,
   aim: 0.904,
+  closingCards: 10,
 };
 
 /** Steps a simulated tactical action may take before it is abandoned. */
@@ -292,6 +304,7 @@ export function scorerBot(
     supportVp,
     supportLead,
     aim,
+    closingCards,
   } = {
     ...DEFAULT_SCORER,
     ...options,
@@ -923,7 +936,10 @@ export function scorerBot(
                       state.strategyCardBonus[card] ?? 0,
                     )
                   : cardPreference(state, seat, card, cardValues)) +
-                planned(card),
+                planned(card) +
+                (closingCards
+                  ? closingCards * closingCardBonus(state, seat, card)
+                  : 0),
             }))
             .sort((a, b) => b.score - a.score)[0].card,
         };

@@ -127,6 +127,7 @@ export function botNamed(name: string): Bot {
           "supportVp",
           "supportLead",
           "aim",
+          "closingCards",
         ].includes(key)
       ) {
         options[
@@ -144,6 +145,7 @@ export function botNamed(name: string): Bot {
             | "supportVp"
             | "supportLead"
             | "aim"
+            | "closingCards"
         ] = value;
       } else if (
         key === "retreat" ||
@@ -162,7 +164,7 @@ export function botNamed(name: string): Bot {
         };
       } else {
         throw new Error(
-          `Unknown scorer setting "${key}". Settings: net (a model's name, or none), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, supportRound, supportVp, supportLead, aim, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
+          `Unknown scorer setting "${key}". Settings: net (a model's name, or none), netShare, cards (a card model's name), explorePicks, plan, planCosts, planCards, planResearch, replies, supportRound, supportVp, supportLead, aim, closingCards, targets, attacks, attackOdds, followUp, retreat, vote, trade, fleet, strategy, a strategy card's name (its value), ${Object.keys(DEFAULT_WEIGHTS).join(", ")}.`,
         );
       }
     }

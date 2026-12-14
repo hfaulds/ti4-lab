@@ -26,6 +26,7 @@ export const PARAMS: Param[] = [
   { key: "strategy", base: DEFAULT_SCORER.tokens.strategy, c: 1, scale: "linear", min: 0, max: 4, round: true },
   { key: "planCards", base: DEFAULT_SCORER.planCards, c: 1, scale: "linear", min: 0, max: 8 },
   { key: "aim", base: DEFAULT_SCORER.aim, c: 0.5, scale: "linear", min: 0, max: 4 },
+  { key: "closingCards", base: DEFAULT_SCORER.closingCards, c: 4, scale: "linear", min: 0, max: 40 },
 ];
 
 const PREFIX = `scorer:net=${DEFAULT_NETWORK}`;

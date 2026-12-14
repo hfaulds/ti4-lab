@@ -14,6 +14,8 @@
  *   yarn tune --out arena-results/tune/run1 --print       # the current bot
  *   yarn tune --out arena-results/tune/obj --only secret,objectiveProgress
  *     # moves only the named settings; the rest stay at their defaults
+ *   yarn tune --out arena-results/tune/wins --win 3
+ *     # counts each game won as 3 VP of margin, on top of the points
  *
  * Settings multiply their defaults on a log scale ("log"), or move directly
  * ("linear"). State is saved as it goes, so a run can be stopped and resumed.
@@ -41,6 +43,11 @@ const { values: args } = parseArgs({
     print: { type: "boolean", default: false },
     /** Comma-separated settings to tune; the others are held still. */
     only: { type: "string" },
+    /**
+     * VP of margin a game won is worth, on top of the points: with 0 the
+     * tuner chases points alone, and finishing second is nearly as good as winning.
+     */
+    win: { type: "string", default: "0" },
   },
 });
 if (!args.out) {
@@ -109,7 +116,12 @@ function next() {
   return queue.shift();
 }
 
-/** Mean victory points per seat of `plus` less those of `minus`, over the step's games. */
+const winWorth = Number(args.win);
+
+/**
+ * Mean victory points per seat of `plus` less those of `minus`, over the
+ * step's games, plus `--win` for each game `plus` won less each `minus` won.
+ */
 function margin(step: Step) {
   let total = 0;
   for (const game of step.results) {
@@ -117,7 +129,9 @@ function margin(step: Step) {
       const seats = game.seats.filter((s) => s.bot === bot);
       return seats.reduce((sum, s) => sum + s.vp, 0) / seats.length;
     };
-    total += mean(step.plus) - mean(step.minus);
+    const winner = game.seats.find((s) => s.won)?.bot;
+    const won = winner === step.plus ? 1 : winner === step.minus ? -1 : 0;
+    total += mean(step.plus) - mean(step.minus) + winWorth * won;
   }
   return total / step.results.length;
 }
@@ -152,7 +166,7 @@ function onResult(result: GameResult) {
   }
 }
 
-console.log(`Tuning ${only ? only.join(", ") : `${PARAMS.length} settings`} from step ${state.k} for ${args.hours} h with ${args.workers} workers.`);
+console.log(`Tuning ${only ? only.join(", ") : `${PARAMS.length} settings`} from step ${state.k} for ${args.hours} h with ${args.workers} workers${winWorth ? `, a win worth ${winWorth} VP` : ""}.`);
 await playInWorkers(next, { ...DEFAULT_OPTIONS, factions: "all" }, Number(args.workers), onResult);
 writeFileSync(statePath, JSON.stringify(state));
 console.log(`\nDone: ${state.k} steps, ${state.games} games.\n${describe(state.theta)}\n\n${specFor(state.theta)}`);

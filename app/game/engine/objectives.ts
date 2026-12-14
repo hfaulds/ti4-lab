@@ -101,6 +101,31 @@ const systemsWhere = (
   test: (system: SystemState) => boolean,
 ) => systemsWithUnits(state, id).filter(test).length;
 
+/** Systems next to Mecatol Rex where the player has ships. */
+function besideMecatol(state: GameState, id: PlayerId) {
+  const mecatol = mecatolSystem(state);
+  if (mecatol === undefined) return 0;
+  const adjacent = adjacentSystems(state, mecatol);
+  return systemsWithShips(state, id).filter((sys) => adjacent.includes(sys.key))
+    .length;
+}
+
+/** Systems with the player's units that hold an anomaly, Mecatol Rex or a legendary planet. */
+const notableSystems = (state: GameState, id: PlayerId) =>
+  systemsWhere(state, id, (sys) => isNotable(state, sys));
+
+/** Systems on the board's edge, other than its home, with the player's units. */
+const edgeSystems = (state: GameState, id: PlayerId) =>
+  systemsWhere(state, id, (sys) => sys.homeOf !== id && isOnEdge(state, sys.key));
+
+/** Neighbours who control fewer planets than the player. */
+function smallerNeighbors(state: GameState, id: PlayerId) {
+  const mine = controlledPlanets(state, id).length;
+  return neighborsOf(state, id).filter(
+    (other) => controlledPlanets(state, other).length < mine,
+  ).length;
+}
+
 const isNotable = (state: GameState, system: SystemState) =>
   anomaliesOf(system).length > 0 ||
   system.planets.some(
@@ -207,17 +232,7 @@ const REQUIREMENTS: Record<string, Requirement> = {
   monument: { cost: { resources: 8 } },
   expand_borders: { check: (s, id) => nonHomePlanets(s, id) >= 6 },
   research_outposts: { check: (s, id) => techSpecialtyPlanets(s, id) >= 3 },
-  intimidate: {
-    check: (s, id) => {
-      const mecatol = mecatolSystem(s);
-      if (mecatol === undefined) return false;
-      const adjacent = adjacentSystems(s, mecatol);
-      return (
-        systemsWithShips(s, id).filter((sys) => adjacent.includes(sys.key))
-          .length >= 2
-      );
-    },
-  },
+  intimidate: { check: (s, id) => besideMecatol(s, id) >= 2 },
   lead: { cost: { tokens: 3 } },
   trade_routes: { cost: { tradeGoods: 5 } },
   sway_council: { cost: { influence: 8 } },
@@ -232,24 +247,9 @@ const REQUIREMENTS: Record<string, Requirement> = {
     check: (s, id) => systemsWhere(s, id, (sys) => sys.planets.length === 0) >= 3,
   },
   infrastructure: { check: (s, id) => planetsWithStructuresAway(s, id) >= 3 },
-  make_history: {
-    check: (s, id) => systemsWhere(s, id, (sys) => isNotable(s, sys)) >= 2,
-  },
-  outer_rim: {
-    check: (s, id) =>
-      systemsWhere(s, id, (sys) => sys.homeOf !== id && isOnEdge(s, sys.key)) >=
-      3,
-  },
-  push_boundaries: {
-    check: (s, id) => {
-      const mine = controlledPlanets(s, id).length;
-      return (
-        neighborsOf(s, id).filter(
-          (other) => controlledPlanets(s, other).length < mine,
-        ).length >= 2
-      );
-    },
-  },
+  make_history: { check: (s, id) => notableSystems(s, id) >= 2 },
+  outer_rim: { check: (s, id) => edgeSystems(s, id) >= 3 },
+  push_boundaries: { check: (s, id) => smallerNeighbors(s, id) >= 2 },
   raise_fleet: { check: (s, id) => largestFleet(s, id) >= 5 },
 
   // Stage II
@@ -278,16 +278,10 @@ const REQUIREMENTS: Record<string, Requirement> = {
             (sys.homeOf !== undefined && sys.homeOf !== id)),
       ),
   },
-  become_legend: {
-    check: (s, id) => systemsWhere(s, id, (sys) => isNotable(s, sys)) >= 4,
-  },
+  become_legend: { check: (s, id) => notableSystems(s, id) >= 4 },
   command_armada: { check: (s, id) => largestFleet(s, id) >= 8 },
   massive_cities: { check: (s, id) => structures(s, id) >= 7 },
-  control_borderlands: {
-    check: (s, id) =>
-      systemsWhere(s, id, (sys) => sys.homeOf !== id && isOnEdge(s, sys.key)) >=
-      5,
-  },
+  control_borderlands: { check: (s, id) => edgeSystems(s, id) >= 5 },
   vast_reserves: { cost: { influence: 6, resources: 6, tradeGoods: 6 } },
   vast_territories: {
     check: (s, id) => systemsWhere(s, id, (sys) => sys.planets.length === 0) >= 5,
@@ -445,6 +439,12 @@ const PROGRESS: Record<string, (s: GameState, id: PlayerId) => [number, number]>
   vast_territories: (s, id) => [systemsWhere(s, id, (sys) => sys.planets.length === 0), 5],
   protect_border: (s, id) => [planetsWithStructuresAway(s, id), 5],
   ancient_monuments: (s, id) => [attachedPlanets(s, id), 3],
+  intimidate: (s, id) => [besideMecatol(s, id), 2],
+  make_history: (s, id) => [notableSystems(s, id), 2],
+  become_legend: (s, id) => [notableSystems(s, id), 4],
+  outer_rim: (s, id) => [edgeSystems(s, id), 3],
+  control_borderlands: (s, id) => [edgeSystems(s, id), 5],
+  push_boundaries: (s, id) => [smallerNeighbors(s, id), 2],
   ctr: (s, id) => [systemsWithShips(s, id).length, 6],
   eap: (s, id) => [unitsOnBoard(s, id, "pds"), 4],
   faa: (s, id) => [planetsWithTrait(s, id, "CULTURAL"), 4],

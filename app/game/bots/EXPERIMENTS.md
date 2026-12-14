@@ -385,6 +385,37 @@ unscored was, all but 3 times, given up for another public that status phase.
 The rest that go unscored were never affordable: by round 4 about 3 of the
 42 planets on the map are still free, so the economy stops growing.
 
+## Closing out games
+
+The settings tuned on drafted maps score more points but win no more often
+(900 games against the previous defaults): they finish second 500 times
+against 400 and last 404 times against 496, but first 444 times against
+456. A seat on 9 VP at the end of a round went on to win 53% of the time
+with the tuned settings and 63% with the old; when it lost, it nearly always
+ended on 9. The tuner only measured VP margin, so a 10th point that wins
+counted no more than any other.
+
+Win share below is paired by seed: each game's winner counts +1 for the
+first bot, −1 for the second; 600 games on drafted maps against `scorer`.
+
+| change | win diff per game | VP |
+| --- | --- | --- |
+| `closing` 20 / 60 / 150: a bonus in `evaluate` for holding the points to win at the next status phase | +0.007 ± 0.005 / +0.010 ± 0.006 / +0.003 ± 0.006 | ±0.00 |
+| `closingCards` 10: when the bot could win this round, prefer Imperial if scoring with it would win, else an early initiative | +0.027 ± 0.011 (308 of 600 wins) | +0.04 ± 0.01 |
+| `closingCards` 30 | +0.030 ± 0.010 (309 of 600) | +0.02 ± 0.01 |
+| aim at positional publics too (Intimidate Council, Make History, Become a Legend, Outer Rim, Control the Borderlands, Push Boundaries) | −0.010 ± 0.015 | −0.02 ± 0.02 |
+
+`closing` changed almost no games: the bot rarely gives away a winning
+status phase during the round, so it was dropped. The points that are
+missing were never ready to score. `closingCards` 10 is now the default and
+is tuned. The positional objectives now have progress measures in the
+engine (shown with the other objectives' progress), which also aims research
+and tactical targets at them; neutral for the bot. `evaluate` still values
+them with its own measure, which the network's features depend on.
+
+The tuner can now count wins: `yarn tune --win 3` adds 3 VP of margin for
+each game a side wins.
+
 ## Observations
 
 - Bots often pass with 2–7 tactic tokens unspent. That looked like waste, but

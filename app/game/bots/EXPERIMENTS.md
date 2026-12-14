@@ -252,9 +252,9 @@ Off by default.
 
 ## Automatic tuning (SPSA)
 
-`yarn tune --out DIR --hours H` tunes 24 settings at once (`tune/params.ts`):
-the 19 evaluation weights (multiplicative, ±20% probes), `netShare`,
-`attackOdds`, `fleet`, `strategy` and `planCards`. Each step perturbs every
+`yarn tune --out DIR --hours H` tunes 26 settings at once (`tune/params.ts`):
+the 20 evaluation weights (multiplicative, ±20% probes), `netShare`,
+`attackOdds`, `fleet`, `strategy`, `planCards` and `aim`. Each step perturbs every
 setting by ±c with random signs and plays + against − (3 seats each, both
 rotations of one seed); every setting moves by its sign times the VP margin.
 About 19 steps (38 games) a minute on 9 workers; state resumes from
@@ -349,6 +349,41 @@ All-tuned tables, seeds 72000–72099, 100 games each:
 85% of seats swap, at round 5.1 on average. Games are faster, but still
 about two rounds slower than good human play. Winners' secrets (1.2 of 3)
 are now the largest gap.
+
+## Re-tune on drafted maps
+
+Arena games are now played on balanced drafted maps (`arena/maps.ts`), so
+the settings were tuned again there: 8 hours from the previous defaults,
+11,539 steps, 23,078 games (seeds 400000+, `arena-results/tune/drafted`).
+The result, rounded to 3 figures, is now the default.
+
+| run | games | tuned − previous defaults | wins (tuned / previous) |
+| --- | --- | --- | --- |
+| drafted maps, seeds 500000–500149 | 300 | +0.20 ± 0.08 | 149 / 151 |
+| drafted maps, seeds 600000–600299 | 600 | +0.14 ± 0.06 | 295 / 305 |
+| the old fixed map, seeds 610000–610149 | 300 | +0.00 ± 0.08 | 152 / 148 |
+
+A gain in points but not in wins: the tuner maximises the VP margin. What
+moved most: `enemyUnits` ×1.9, `objectiveMet` ×1.43, `vp` ×1.38, `secret`
+×1.38, `fleetToken` ×1.35, `tradeGood` ×1.24; `planet` ×0.65, `actionCard`
+×0.66, `progressPower` 2 → 1.42, `strategyToken` ×0.81, `netShare` 0.31 →
+0.23, `planCards` 2.9 → 3.8.
+
+Putting single settings back (tuned set ahead by, 300 games each, none
+significant): `progressPower` 2 −0.06, `enemyUnits` 0.697 −0.11, `vp` and
+`objectiveMet` together +0.03. No one setting carries the gain. Wider search
+did not help either: 5 attack targets instead of 3, −0.04 ± 0.02 for the
+tuned set; 12 tactical targets instead of 8, −0.06 ± 0.05.
+
+`fleet` was inert: the fleet pool starts at 3, so any target of 3 or less
+never adds a token, and the tuner's 2 → 1 played identical games. Its
+default is now 3 (the same behaviour) and its range starts at 3.
+
+Holding back planets for paid objectives was looked at first and dropped: in
+54 games, a paid public that became affordable during the round and then went
+unscored was, all but 3 times, given up for another public that status phase.
+The rest that go unscored were never affordable: by round 4 about 3 of the
+42 planets on the map are still free, so the economy stops growing.
 
 ## Observations
 

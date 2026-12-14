@@ -21,7 +21,8 @@ export const PARAMS: Param[] = [
   ),
   { key: "netShare", base: DEFAULT_SCORER.netShare, c: 0.1, scale: "linear", min: 0, max: 1 },
   { key: "attackOdds", base: DEFAULT_SCORER.attackOdds, c: 0.05, scale: "linear", min: 0.3, max: 0.95 },
-  { key: "fleet", base: DEFAULT_SCORER.tokens.fleet, c: 1, scale: "linear", min: 1, max: 8, round: true },
+  // The fleet pool starts at 3, so a target below 3 never adds a token: 3 is "never".
+  { key: "fleet", base: DEFAULT_SCORER.tokens.fleet, c: 1, scale: "linear", min: 3, max: 8, round: true },
   { key: "strategy", base: DEFAULT_SCORER.tokens.strategy, c: 1, scale: "linear", min: 0, max: 4, round: true },
   { key: "planCards", base: DEFAULT_SCORER.planCards, c: 1, scale: "linear", min: 0, max: 8 },
   { key: "aim", base: DEFAULT_SCORER.aim, c: 0.5, scale: "linear", min: 0, max: 4 },

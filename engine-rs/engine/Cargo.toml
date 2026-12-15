@@ -1,0 +1,13 @@
+[package]
+name = "ti4-engine"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.10"
+indexmap = { version = "2", features = ["serde"] }
+safetensors = "0.8.0"
+zstd = "0.14.5"
+matrixmultiply = "0.3"

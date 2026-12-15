@@ -1,0 +1,10 @@
+target/
+traces/
+learn/.venv/
+learn/data/
+learn/models/
+learn/__pycache__/
+learn/logs/
+learn/loop.log
+learn/loop.jsonl
+engine/tests/data/*.jsonl

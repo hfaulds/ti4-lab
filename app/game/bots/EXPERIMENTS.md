@@ -416,6 +416,44 @@ them with its own measure, which the network's features depend on.
 The tuner can now count wins: `yarn tune --win 3` adds 3 VP of margin for
 each game a side wins.
 
+A 6.5-hour tune with `--win 3` (9,900 steps from the current defaults,
+seeds 1,100,000+) moved planetValue 1.06→1.89, tradeGood 1.02→1.95,
+technology 3.19→5.23, specialty 0.59→1.08, progressPower 1.42→0.83 and
+closingCards 10→19. Against the defaults it lost: win diff −0.023 ± 0.035
+and VP −0.12 ± 0.06 over 600 drafted games (seeds 1,200,000+), −0.013 ±
+0.046 and −0.07 ± 0.07 over 300 on the fixed map. Not adopted. A win is
+one outcome per game against a VP margin per seat, so counting wins made
+each step far noisier, and the settings drifted towards economy.
+
+## What evaluate misses
+
+1,080 all-scorer games on drafted maps (seeds 2,000,000+), 364k positions
+(every 18th move, every seat). Each position records evaluate's raw terms,
+the network's features and some candidates, against three outcomes: VP
+gained over the next two rounds, final VP, and winning. Every column is
+compared within its moment (same game, same move), so round, map and pace
+drop out. `units` and `enemyUnits` are then the same thing (they sum to the
+table's total) and only `units` is kept. Fits are on odd seeds and scored
+on even, and the other way round; "points" are held-out R² added.
+
+| | VP in 2 rounds | final VP | win |
+| --- | --- | --- | --- |
+| evaluate's terms, refitted | 28.6% | 44.4% | 17.4% |
+| + each term × stage (leader's VP ÷ 10) | +2.2 | +3.8 | +1.5 |
+| + holding Mecatol Rex | +1.1 | +0.7 | +2.2 |
+| + `readyPoints` (best met public + best met secret) | +1.1 | — | +1.1 for "ready points would win" |
+| + promissory notes held | +0.4 | — | — |
+| + VP lead over the next seat | — | — | +1.8 |
+
+The stage fits agree: met objectives, progress, planets, technology, and
+strategy and tactic tokens all count for less as the leader nears 10, and a
+technology predicts 0.3 final VP early but none late. Holding Mecatol Rex
+predicts points beyond its planet value (the Imperial point). With
+`readyPoints` in, the met-objective sum turns negative, as only one public
+and one secret score each round, so evaluate overvalues a second met
+public. These predict outcomes; whether acting on them wins is for the
+arena.
+
 ## Observations
 
 - Bots often pass with 2–7 tactic tokens unspent. That looked like waste, but

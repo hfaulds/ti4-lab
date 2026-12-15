@@ -1,0 +1,5251 @@
+{
+ "1": {
+  "id": "1",
+  "planets": [
+   {
+    "name": "Jord",
+    "resources": 4,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "sol",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "2": {
+  "id": "2",
+  "planets": [
+   {
+    "name": "Moll Primus",
+    "resources": 4,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "mentak",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "3": {
+  "id": "3",
+  "planets": [
+   {
+    "name": "Darien",
+    "resources": 4,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "yin",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 4
+  }
+ },
+ "4": {
+  "id": "4",
+  "planets": [
+   {
+    "name": "Muaat",
+    "resources": 4,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "muaat",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "5": {
+  "id": "5",
+  "planets": [
+   {
+    "name": "Nestphar",
+    "resources": 3,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "arborec",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "6": {
+  "id": "6",
+  "planets": [
+   {
+    "name": "[0.0.0]",
+    "resources": 5,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "l1z1x",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 5,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 5,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "7": {
+  "id": "7",
+  "planets": [
+   {
+    "name": "Winnu",
+    "resources": 3,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "winnu",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 4,
+   "flex": 0
+  }
+ },
+ "8": {
+  "id": "8",
+  "planets": [
+   {
+    "name": "Mordai II",
+    "resources": 4,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "nekro",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "9": {
+  "id": "9",
+  "planets": [
+   {
+    "name": "Maaluuk",
+    "resources": 0,
+    "influence": 2,
+    "legendary": false
+   },
+   {
+    "name": "Druaa",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "naalu",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "10": {
+  "id": "10",
+  "planets": [
+   {
+    "name": "Arc Prime",
+    "resources": 4,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Wren Terra",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "barony",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 6,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 6,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "11": {
+  "id": "11",
+  "planets": [
+   {
+    "name": "Lisis II",
+    "resources": 1,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Ragh",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "saar",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "12": {
+  "id": "12",
+  "planets": [
+   {
+    "name": "Nar",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Jol",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "jolnar",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 5,
+   "flex": 0
+  }
+ },
+ "13": {
+  "id": "13",
+  "planets": [
+   {
+    "name": "Tren'lak",
+    "resources": 1,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Quinarra",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "sardakk",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "14": {
+  "id": "14",
+  "planets": [
+   {
+    "name": "Archon Ren",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Archon Tau",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "xxcha",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 1
+  }
+ },
+ "15": {
+  "id": "15",
+  "planets": [
+   {
+    "name": "Retillion",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Shalloq",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "yssaril",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 5,
+   "flex": 0
+  }
+ },
+ "16": {
+  "id": "16",
+  "planets": [
+   {
+    "name": "Arretze",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Hercant",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Kamdorn",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "hacan",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 1,
+   "flex": 1
+  }
+ },
+ "18": {
+  "id": "18",
+  "planets": [
+   {
+    "name": "Mecatol Rex",
+    "resources": 1,
+    "influence": 6,
+    "legendary": false
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 6
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 6,
+   "flex": 0
+  }
+ },
+ "19": {
+  "id": "19",
+  "planets": [
+   {
+    "name": "Wellon",
+    "resources": 1,
+    "influence": 2,
+    "tech": [
+     "CYBERNETIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "20": {
+  "id": "20",
+  "planets": [
+   {
+    "name": "Vefut II",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 2
+  }
+ },
+ "21": {
+  "id": "21",
+  "planets": [
+   {
+    "name": "Thibah",
+    "resources": 1,
+    "influence": 1,
+    "tech": [
+     "PROPULSION"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "22": {
+  "id": "22",
+  "planets": [
+   {
+    "name": "Tar'mann",
+    "resources": 1,
+    "influence": 1,
+    "tech": [
+     "BIOTIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "23": {
+  "id": "23",
+  "planets": [
+   {
+    "name": "Saudor",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 2
+  }
+ },
+ "24": {
+  "id": "24",
+  "planets": [
+   {
+    "name": "Mehar Xull",
+    "resources": 1,
+    "influence": 3,
+    "tech": [
+     "WARFARE"
+    ],
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "25": {
+  "id": "25",
+  "planets": [
+   {
+    "name": "Quann",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [
+   "BETA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "26": {
+  "id": "26",
+  "planets": [
+   {
+    "name": "Lodor",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [
+   "ALPHA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "27": {
+  "id": "27",
+  "planets": [
+   {
+    "name": "New Albion",
+    "resources": 1,
+    "influence": 1,
+    "tech": [
+     "BIOTIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Starpoint",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "28": {
+  "id": "28",
+  "planets": [
+   {
+    "name": "Tequ'ran",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Torkan",
+    "resources": 0,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "29": {
+  "id": "29",
+  "planets": [
+   {
+    "name": "Qucen'n",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Rarron",
+    "resources": 0,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 5,
+   "flex": 0
+  }
+ },
+ "30": {
+  "id": "30",
+  "planets": [
+   {
+    "name": "Mellon",
+    "resources": 0,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Zohbat",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "31": {
+  "id": "31",
+  "planets": [
+   {
+    "name": "Lazar",
+    "resources": 1,
+    "influence": 0,
+    "tech": [
+     "CYBERNETIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Sakulag",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "32": {
+  "id": "32",
+  "planets": [
+   {
+    "name": "Dal Bootha",
+    "resources": 0,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Xxehan",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 1
+  }
+ },
+ "33": {
+  "id": "33",
+  "planets": [
+   {
+    "name": "Corneeq",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Resculon",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "34": {
+  "id": "34",
+  "planets": [
+   {
+    "name": "Centauri",
+    "resources": 1,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Gral",
+    "resources": 1,
+    "influence": 1,
+    "tech": [
+     "PROPULSION"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 1
+  }
+ },
+ "35": {
+  "id": "35",
+  "planets": [
+   {
+    "name": "Bereg",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Lirta IV",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 5,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "36": {
+  "id": "36",
+  "planets": [
+   {
+    "name": "Arnor",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Lor",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "37": {
+  "id": "37",
+  "planets": [
+   {
+    "name": "Arinam",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Meer",
+    "resources": 0,
+    "influence": 4,
+    "tech": [
+     "WARFARE"
+    ],
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 6
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 6,
+   "flex": 0
+  }
+ },
+ "38": {
+  "id": "38",
+  "planets": [
+   {
+    "name": "Abyz",
+    "resources": 3,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Fria",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 5,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 5,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "39": {
+  "id": "39",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "ALPHA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "40": {
+  "id": "40",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "BETA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "41": {
+  "id": "41",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "GRAVITY_RIFT"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "42": {
+  "id": "42",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "NEBULA"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "43": {
+  "id": "43",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "SUPERNOVA"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "44": {
+  "id": "44",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ASTEROID_FIELD"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "45": {
+  "id": "45",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ASTEROID_FIELD"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "46": {
+  "id": "46",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "47": {
+  "id": "47",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "48": {
+  "id": "48",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "49": {
+  "id": "49",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "50": {
+  "id": "50",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "51": {
+  "id": "51",
+  "planets": [
+   {
+    "name": "Creuss",
+    "resources": 4,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "creuss",
+  "wormholes": [
+   "DELTA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "52": {
+  "id": "52",
+  "planets": [
+   {
+    "name": "Ixth",
+    "resources": 3,
+    "influence": 5,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "mahact",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 5,
+   "flex": 0
+  }
+ },
+ "53": {
+  "id": "53",
+  "planets": [
+   {
+    "name": "Arcturus",
+    "resources": 4,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "nomad",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 4
+  }
+ },
+ "54": {
+  "id": "54",
+  "planets": [
+   {
+    "name": "Acheron",
+    "resources": 4,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "vulraith",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "55": {
+  "id": "55",
+  "planets": [
+   {
+    "name": "Elysium",
+    "resources": 4,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "titans",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "56": {
+  "id": "56",
+  "planets": [
+   {
+    "name": "The Dark",
+    "resources": 3,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "empyrean",
+  "wormholes": [],
+  "anomalies": [
+   "NEBULA"
+  ],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 4,
+   "flex": 0
+  }
+ },
+ "57": {
+  "id": "57",
+  "planets": [
+   {
+    "name": "Naazir",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Rokha",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "naazrokha",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "58": {
+  "id": "58",
+  "planets": [
+   {
+    "name": "Valk",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Avar",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Ylir",
+    "resources": 0,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "argent",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 1
+  }
+ },
+ "59": {
+  "id": "59",
+  "planets": [
+   {
+    "name": "Archon Vail",
+    "resources": 1,
+    "influence": 3,
+    "tech": [
+     "PROPULSION"
+    ],
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "60": {
+  "id": "60",
+  "planets": [
+   {
+    "name": "Perimeter",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "61": {
+  "id": "61",
+  "planets": [
+   {
+    "name": "Ang",
+    "resources": 2,
+    "influence": 0,
+    "tech": [
+     "WARFARE"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "62": {
+  "id": "62",
+  "planets": [
+   {
+    "name": "Sem-Lore",
+    "resources": 3,
+    "influence": 2,
+    "tech": [
+     "CYBERNETIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "63": {
+  "id": "63",
+  "planets": [
+   {
+    "name": "Vorhal",
+    "resources": 0,
+    "influence": 2,
+    "tech": [
+     "BIOTIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "64": {
+  "id": "64",
+  "planets": [
+   {
+    "name": "Atlas",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [
+   "BETA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "65": {
+  "id": "65",
+  "planets": [
+   {
+    "name": "Primor",
+    "resources": 2,
+    "influence": 1,
+    "legendary": true,
+    "legendaryTitle": "The Atrament",
+    "legendaryDescription": "You may exhaust this card at the end of your turn to place up to 2 infantry from your reinforcements on any planet you control",
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "66": {
+  "id": "66",
+  "planets": [
+   {
+    "name": "Hope's End",
+    "resources": 3,
+    "influence": 0,
+    "legendary": true,
+    "legendaryTitle": "Imperial Arms Vault",
+    "legendaryDescription": "You may exhaust this card at the end of your turn to place 1 mech from your reinforcements on any planet you control, or draw 1 action card",
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "67": {
+  "id": "67",
+  "planets": [
+   {
+    "name": "Cormund",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "GRAVITY_RIFT"
+  ],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "68": {
+  "id": "68",
+  "planets": [
+   {
+    "name": "Everra",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "NEBULA"
+  ],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "69": {
+  "id": "69",
+  "planets": [
+   {
+    "name": "Accoen",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Jeol Ir",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 6
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 6,
+   "flex": 0
+  }
+ },
+ "70": {
+  "id": "70",
+  "planets": [
+   {
+    "name": "Kraag",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Siig",
+    "resources": 0,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "71": {
+  "id": "71",
+  "planets": [
+   {
+    "name": "Ba'Kal",
+    "resources": 3,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Alio Prima",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "72": {
+  "id": "72",
+  "planets": [
+   {
+    "name": "Lisis",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Velnor",
+    "resources": 2,
+    "influence": 1,
+    "tech": [
+     "WARFARE"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 2
+  }
+ },
+ "73": {
+  "id": "73",
+  "planets": [
+   {
+    "name": "Cealdri",
+    "resources": 0,
+    "influence": 2,
+    "tech": [
+     "CYBERNETIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Xanhact",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "74": {
+  "id": "74",
+  "planets": [
+   {
+    "name": "Vega Major",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Vega Minor",
+    "resources": 1,
+    "influence": 2,
+    "tech": [
+     "PROPULSION"
+    ],
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "75": {
+  "id": "75",
+  "planets": [
+   {
+    "name": "Loki",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Abaddon",
+    "resources": 1,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Ashtroth",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "76": {
+  "id": "76",
+  "planets": [
+   {
+    "name": "Rigel I",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Rigel II",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Rigel III",
+    "resources": 1,
+    "influence": 1,
+    "tech": [
+     "BIOTIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 1
+  }
+ },
+ "77": {
+  "id": "77",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "78": {
+  "id": "78",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "79": {
+  "id": "79",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "ALPHA"
+  ],
+  "anomalies": [
+   "ASTEROID_FIELD"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "80": {
+  "id": "80",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "SUPERNOVA"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "81": {
+  "id": "81",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "82": {
+  "id": "82",
+  "planets": [
+   {
+    "name": "Mallice",
+    "resources": 0,
+    "influence": 3,
+    "legendary": true,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [
+   "ALPHA",
+   "BETA",
+   "GAMMA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "92": {
+  "id": "92",
+  "planets": [
+   {
+    "name": "Ordinian",
+    "resources": 0,
+    "influence": 0,
+    "legendary": true
+   },
+   {
+    "name": "Revelation",
+    "resources": 1,
+    "influence": 2,
+    "tradeStation": true
+   }
+  ],
+  "type": "GREEN",
+  "faction": "bastion",
+  "wormholes": [],
+  "anomalies": [
+   "NEBULA"
+  ],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "93": {
+  "id": "93",
+  "planets": [
+   {
+    "name": "Mez Lo Orz Pei Zsha",
+    "resources": 2,
+    "influence": 1
+   },
+   {
+    "name": "Rep Lo Orz Oet",
+    "resources": 1,
+    "influence": 3
+   }
+  ],
+  "type": "GREEN",
+  "faction": "ralnel",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "95": {
+  "id": "95",
+  "planets": [
+   {
+    "name": "Ikatena",
+    "resources": 4,
+    "influence": 4
+   }
+  ],
+  "type": "GREEN",
+  "faction": "dws",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 4
+  }
+ },
+ "96": {
+  "id": "96",
+  "planets": [
+   {
+    "name": "Kronos",
+    "resources": 2,
+    "influence": 1
+   },
+   {
+    "name": "Talon",
+    "resources": 1,
+    "influence": 2
+   }
+  ],
+  "type": "GREEN",
+  "faction": "firmament",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "97": {
+  "id": "97",
+  "planets": [
+   {
+    "name": "Faunus",
+    "resources": 1,
+    "influence": 3,
+    "trait": [
+     "INDUSTRIAL"
+    ],
+    "tech": [
+     "BIOTIC"
+    ],
+    "legendary": true,
+    "legendaryTitle": "Maxis Central Control",
+    "legendaryDescription": "You may exhaust this card when you pass to gain control of a non-home, non-legendary planet that contains no units and has no attachments."
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "98": {
+  "id": "98",
+  "planets": [
+   {
+    "name": "Garbozia",
+    "resources": 2,
+    "influence": 1,
+    "trait": [
+     "HAZARDOUS"
+    ],
+    "legendary": true,
+    "legendaryTitle": "Dok 'N Pic's Salvage Yard",
+    "legendaryDescription": "You may exhaust this card when you pass to place 1 action card from the discard pile faceup on this card; you can purge cards on this card to play them as if they were in your hand."
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "99": {
+  "id": "99",
+  "planets": [
+   {
+    "name": "Emelpar",
+    "resources": 0,
+    "influence": 2,
+    "trait": [
+     "CULTURAL"
+    ],
+    "legendary": true,
+    "legendaryTitle": "The Acropolis",
+    "legendaryDescription": "You may exhaust this card at the end of your turn to ready another component that isn't a strategy card."
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "100": {
+  "id": "100",
+  "planets": [
+   {
+    "name": "Tempesta",
+    "resources": 1,
+    "influence": 1,
+    "trait": [
+     "HAZARDOUS"
+    ],
+    "tech": [
+     "PROPULSION"
+    ],
+    "legendary": true,
+    "legendaryTitle": "Ionian Fuel Refinery",
+    "legendaryDescription": "You may exhaust this card after you activate a system to apply +1 to the move value of 1 of your ships during this tactical action."
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "101": {
+  "id": "101",
+  "planets": [
+   {
+    "name": "Olergodt",
+    "resources": 2,
+    "influence": 1,
+    "trait": [
+     "CULTURAL",
+     "HAZARDOUS"
+    ],
+    "tech": [
+     "CYBERNETIC",
+     "WARFARE"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "102": {
+  "id": "102",
+  "planets": [
+   {
+    "name": "Andeara",
+    "resources": 1,
+    "influence": 1,
+    "trait": [
+     "INDUSTRIAL"
+    ],
+    "tech": [
+     "PROPULSION"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [
+   "ALPHA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "103": {
+  "id": "103",
+  "planets": [
+   {
+    "name": "Vira-Pics III",
+    "resources": 2,
+    "influence": 3,
+    "trait": [
+     "CULTURAL",
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "104": {
+  "id": "104",
+  "planets": [
+   {
+    "name": "Lesab",
+    "resources": 2,
+    "influence": 1,
+    "trait": [
+     "INDUSTRIAL",
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "105": {
+  "id": "105",
+  "planets": [
+   {
+    "name": "New Terra",
+    "resources": 1,
+    "influence": 1,
+    "trait": [
+     "INDUSTRIAL"
+    ],
+    "tech": [
+     "BIOTIC"
+    ]
+   },
+   {
+    "name": "Tinnes",
+    "resources": 2,
+    "influence": 1,
+    "trait": [
+     "INDUSTRIAL",
+     "HAZARDOUS"
+    ],
+    "tech": [
+     "BIOTIC"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "106": {
+  "id": "106",
+  "planets": [
+   {
+    "name": "Cresius",
+    "resources": 0,
+    "influence": 1,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Lazul Rex",
+    "resources": 2,
+    "influence": 2,
+    "trait": [
+     "INDUSTRIAL",
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 1,
+   "flex": 2
+  }
+ },
+ "107": {
+  "id": "107",
+  "planets": [
+   {
+    "name": "Tiamat",
+    "resources": 1,
+    "influence": 2,
+    "trait": [
+     "CULTURAL"
+    ],
+    "tech": [
+     "CYBERNETIC",
+     "CYBERNETIC"
+    ]
+   },
+   {
+    "name": "Hercalor",
+    "resources": 1,
+    "influence": 0,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 1,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "108": {
+  "id": "108",
+  "planets": [
+   {
+    "name": "Kostboth",
+    "resources": 0,
+    "influence": 1,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Capha",
+    "resources": 3,
+    "influence": 0,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 1,
+   "flex": 0
+  }
+ },
+ "109": {
+  "id": "109",
+  "planets": [
+   {
+    "name": "Tsion Station",
+    "resources": 1,
+    "influence": 1,
+    "tradeStation": true
+   },
+   {
+    "name": "Bellatrix",
+    "resources": 1,
+    "influence": 2,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 1
+  }
+ },
+ "110": {
+  "id": "110",
+  "planets": [
+   {
+    "name": "El'Nath",
+    "resources": 2,
+    "influence": 0,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Horizon",
+    "resources": 1,
+    "influence": 2,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Luthien VI",
+    "resources": 3,
+    "influence": 1,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 6,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 5,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "111": {
+  "id": "111",
+  "planets": [
+   {
+    "name": "Tarana",
+    "resources": 1,
+    "influence": 2,
+    "trait": [
+     "INDUSTRIAL",
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Oluz Station",
+    "resources": 1,
+    "influence": 1,
+    "tradeStation": true
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 1
+  }
+ },
+ "113": {
+  "id": "113",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "BETA"
+  ],
+  "anomalies": [
+   "GRAVITY_RIFT"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "114": {
+  "id": "114",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ENTROPIC_SCAR"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "115": {
+  "id": "115",
+  "planets": [
+   {
+    "name": "Industrex",
+    "resources": 2,
+    "influence": 0,
+    "legendary": true,
+    "legendaryTitle": "Aeurex Mechanica",
+    "legendaryDescription": "You may exhaust this card when you pass to place 1 ship that matches a unit upgrade technology you own form your reinforcements into a system that contains your ships.",
+    "trait": [
+     "INDUSTRIAL"
+    ],
+    "tech": [
+     "WARFARE"
+    ]
+   }
+  ],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ASTEROID_FIELD"
+  ],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "116": {
+  "id": "116",
+  "planets": [
+   {
+    "name": "Lemox",
+    "resources": 0,
+    "influence": 3,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ENTROPIC_SCAR"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "117": {
+  "id": "117",
+  "planets": [
+   {
+    "name": "The Watchtower",
+    "resources": 1,
+    "influence": 1,
+    "tradeStation": true
+   }
+  ],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ASTEROID_FIELD",
+   "GRAVITY_RIFT"
+  ],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "118": {
+  "id": "118",
+  "planets": [
+   {
+    "name": "Ahk Creuxx",
+    "resources": 4,
+    "influence": 2
+   }
+  ],
+  "faction": "crimson",
+  "type": "GREEN",
+  "wormholes": [
+   "EPSILON"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "119": {
+  "id": "119",
+  "planets": [],
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    4,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "120": {
+  "id": "120",
+  "planets": [],
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    2
+   ]
+  ],
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "121": {
+  "id": "121",
+  "planets": [],
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "122": {
+  "id": "122",
+  "planets": [],
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "123": {
+  "id": "123",
+  "planets": [],
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    2
+   ],
+   [
+    2,
+    4
+   ],
+   [
+    2,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "124": {
+  "id": "124",
+  "planets": [],
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    2,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4200": {
+  "id": "4200",
+  "planets": [
+   {
+    "name": "Rhune",
+    "resources": 3,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "veldyr",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 4,
+   "flex": 0
+  }
+ },
+ "4201": {
+  "id": "4201",
+  "planets": [
+   {
+    "name": "Bohl-Dhur",
+    "resources": 3,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "khrask",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 4,
+   "flex": 0
+  }
+ },
+ "4202": {
+  "id": "4202",
+  "planets": [
+   {
+    "name": "Susuros",
+    "resources": 4,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "kollecc",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 4
+  }
+ },
+ "4203": {
+  "id": "4203",
+  "planets": [
+   {
+    "name": "Cymiae",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "cymiae",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4204": {
+  "id": "4204",
+  "planets": [
+   {
+    "name": "Axis",
+    "resources": 5,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "axis",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 5,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 5,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4205": {
+  "id": "4205",
+  "planets": [
+   {
+    "name": "Sanctuary",
+    "resources": 3,
+    "influence": 4,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "olradin",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 4,
+   "flex": 0
+  }
+ },
+ "4206": {
+  "id": "4206",
+  "planets": [
+   {
+    "name": "Shi-Halaum",
+    "resources": 4,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "myko",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4207": {
+  "id": "4207",
+  "planets": [
+   {
+    "name": "Discordia",
+    "resources": 4,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "tnelis",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4208": {
+  "id": "4208",
+  "planets": [
+   {
+    "name": "Prind",
+    "resources": 3,
+    "influence": 3,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "rohdina",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 3
+  }
+ },
+ "4209": {
+  "id": "4209",
+  "planets": [
+   {
+    "name": "Vaylar",
+    "resources": 3,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "vaylerian",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4210": {
+  "id": "4210",
+  "planets": [
+   {
+    "name": "Abyssus",
+    "resources": 4,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "dihmohn",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4211": {
+  "id": "4211",
+  "planets": [
+   {
+    "name": "Ellas",
+    "resources": 3,
+    "influence": 3,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "nivyn",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 3
+  }
+ },
+ "4212": {
+  "id": "4212",
+  "planets": [
+   {
+    "name": "Drah",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   },
+   {
+    "name": "Trykk",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "ghemina",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4213": {
+  "id": "4213",
+  "planets": [
+   {
+    "name": "Vadarian",
+    "resources": 3,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Norvus",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "vaden",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4214": {
+  "id": "4214",
+  "planets": [
+   {
+    "name": "Blaheo",
+    "resources": 3,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Empero",
+    "resources": 0,
+    "influence": 3,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "mortheus",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "4215": {
+  "id": "4215",
+  "planets": [
+   {
+    "name": "Chrion",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Demis",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "ilyxum",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 2
+  }
+ },
+ "4216": {
+  "id": "4216",
+  "planets": [
+   {
+    "name": "Zelian",
+    "resources": 3,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Gen",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "zelian",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 5,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 3
+  }
+ },
+ "4217": {
+  "id": "4217",
+  "planets": [
+   {
+    "name": "Delmor",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Kyd",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "florzen",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4218": {
+  "id": "4218",
+  "planets": [
+   {
+    "name": "Louk",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Auldane",
+    "resources": 1,
+    "influence": 3,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "celdauri",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "4219": {
+  "id": "4219",
+  "planets": [
+   {
+    "name": "Aldra",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Beata",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "mirveda",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "4220": {
+  "id": "4220",
+  "planets": [
+   {
+    "name": "Ogdun",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Brthkul",
+    "resources": 1,
+    "influence": 3,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "kortali",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "4221": {
+  "id": "4221",
+  "planets": [
+   {
+    "name": "Poh",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Orad",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "rhodun",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 5,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 5,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4222": {
+  "id": "4222",
+  "planets": [
+   {
+    "name": "Idyn",
+    "resources": 1,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Kroll",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Cyrra",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "freesystems",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 1,
+   "influence": 1,
+   "flex": 1
+  }
+ },
+ "4223": {
+  "id": "4223",
+  "planets": [
+   {
+    "name": "Kyr",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Pax",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   },
+   {
+    "name": "Vess",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "lizho",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "4224": {
+  "id": "4224",
+  "planets": [],
+  "type": "GREEN",
+  "faction": "ghoti",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4225": {
+  "id": "4225",
+  "planets": [
+   {
+    "name": "Last Stop",
+    "resources": 3,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "gledge",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4226": {
+  "id": "4226",
+  "planets": [
+   {
+    "name": "Avicenna",
+    "resources": 4,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "kyro",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4227": {
+  "id": "4227",
+  "planets": [
+   {
+    "name": "Benc",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Hau",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "bentor",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4228": {
+  "id": "4228",
+  "planets": [
+   {
+    "name": "Zarr",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Nokk",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "nokar",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 1
+  }
+ },
+ "4229": {
+  "id": "4229",
+  "planets": [
+   {
+    "name": "Aysis' Rest",
+    "resources": 4,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Solitude",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "lanefir",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 1,
+   "flex": 0
+  }
+ },
+ "4230": {
+  "id": "4230",
+  "planets": [
+   {
+    "name": "Alesna",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   },
+   {
+    "name": "Azle",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "kolume",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4231": {
+  "id": "4231",
+  "planets": [
+   {
+    "name": "Gghurn Theta",
+    "resources": 2,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Arche",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "cheiran",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 2
+  }
+ },
+ "4232": {
+  "id": "4232",
+  "planets": [
+   {
+    "name": "Kjalengard",
+    "resources": 3,
+    "influence": 2,
+    "legendary": false
+   },
+   {
+    "name": "Hulgade",
+    "resources": 1,
+    "influence": 0,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "kjalengard",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4233": {
+  "id": "4233",
+  "planets": [
+   {
+    "name": "Edyn",
+    "resources": 3,
+    "influence": 3,
+    "legendary": false
+   },
+   {
+    "name": "Ekko",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false
+   },
+   {
+    "name": "Okke",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false
+   }
+  ],
+  "type": "GREEN",
+  "faction": "edyn",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 3
+  }
+ },
+ "4253": {
+  "id": "4253",
+  "planets": [
+   {
+    "name": "Silence",
+    "resources": 2,
+    "influence": 2,
+    "legendary": true,
+    "legendaryTitle": "Imperial Salvage Yard",
+    "legendaryDescription": "You may exhaust this card at the end of your turn to place 1 cruiser from your reinforcements in any system that contains 1 or more of your ships.",
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 2
+  }
+ },
+ "4254": {
+  "id": "4254",
+  "planets": [
+   {
+    "name": "Echo",
+    "resources": 1,
+    "influence": 2,
+    "legendary": true,
+    "legendaryTitle": "Bi-Phasic Generators",
+    "legendaryDescription": "You may exhaust this card at the end of your turn to place 1 frontier token in a system that does not contain a planet.",
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 1,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4255": {
+  "id": "4255",
+  "planets": [
+   {
+    "name": "Tarrock",
+    "resources": 3,
+    "influence": 0,
+    "legendary": true,
+    "legendaryTitle": "Council Black Site",
+    "legendaryDescription": "After an agenda is revealed, you may exhaust this card to predict aloud an outcome of that agenda. If your prediction is correct, draw 1 secret objective.",
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4256": {
+  "id": "4256",
+  "planets": [
+   {
+    "name": "Prism",
+    "resources": 0,
+    "influence": 3,
+    "legendary": true,
+    "legendaryTitle": "Mystic Library",
+    "legendaryDescription": "You may exhaust this card at the end of your turn and purge a non-faction, non-unit upgrade technology you own to gain 1 technology with the same number of prerequisites.",
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 3,
+   "flex": 0
+  }
+ },
+ "4257": {
+  "id": "4257",
+  "planets": [
+   {
+    "name": "Troac",
+    "resources": 0,
+    "influence": 4,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 4,
+   "flex": 0
+  }
+ },
+ "4258": {
+  "id": "4258",
+  "planets": [
+   {
+    "name": "Etir V",
+    "resources": 4,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 4,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 4,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4259": {
+  "id": "4259",
+  "planets": [
+   {
+    "name": "Vioss",
+    "resources": 3,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 3
+  }
+ },
+ "4260": {
+  "id": "4260",
+  "planets": [
+   {
+    "name": "Fakrenn",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [
+   "ALPHA"
+  ],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 2
+  }
+ },
+ "4261": {
+  "id": "4261",
+  "planets": [
+   {
+    "name": "San-Vit",
+    "resources": 3,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Lodran",
+    "resources": 0,
+    "influence": 2,
+    "tech": [
+     "CYBERNETIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4262": {
+  "id": "4262",
+  "planets": [
+   {
+    "name": "Dorvok",
+    "resources": 1,
+    "influence": 2,
+    "tech": [
+     "WARFARE"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Derbrae",
+    "resources": 2,
+    "influence": 3,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 5
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 5,
+   "flex": 0
+  }
+ },
+ "4263": {
+  "id": "4263",
+  "planets": [
+   {
+    "name": "Rysaa",
+    "resources": 1,
+    "influence": 2,
+    "tech": [
+     "PROPULSION"
+    ],
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Moln",
+    "resources": 2,
+    "influence": 0,
+    "tech": [
+     "BIOTIC"
+    ],
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4264": {
+  "id": "4264",
+  "planets": [
+   {
+    "name": "Salin",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   },
+   {
+    "name": "Gwiyun",
+    "resources": 2,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 4
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 2,
+   "flex": 2
+  }
+ },
+ "4265": {
+  "id": "4265",
+  "planets": [
+   {
+    "name": "Inan",
+    "resources": 1,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Swog",
+    "resources": 1,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 2
+  },
+  "optimalSpend": {
+   "resources": 1,
+   "influence": 2,
+   "flex": 0
+  }
+ },
+ "4266": {
+  "id": "4266",
+  "planets": [
+   {
+    "name": "Detic",
+    "resources": 3,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Lliot",
+    "resources": 0,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 3,
+   "influence": 1,
+   "flex": 0
+  }
+ },
+ "4267": {
+  "id": "4267",
+  "planets": [
+   {
+    "name": "Qaak",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Larred",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Nairb",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 3
+  }
+ },
+ "4268": {
+  "id": "4268",
+  "planets": [
+   {
+    "name": "Mandle",
+    "resources": 1,
+    "influence": 1,
+    "legendary": false,
+    "trait": [
+     "INDUSTRIAL"
+    ]
+   },
+   {
+    "name": "Sierpen",
+    "resources": 2,
+    "influence": 0,
+    "legendary": false,
+    "trait": [
+     "CULTURAL"
+    ]
+   },
+   {
+    "name": "Regnem",
+    "resources": 0,
+    "influence": 2,
+    "legendary": false,
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "BLUE",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 3,
+   "influence": 3
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 2,
+   "flex": 1
+  }
+ },
+ "4269": {
+  "id": "4269",
+  "planets": [
+   {
+    "name": "Domna",
+    "resources": 2,
+    "influence": 1,
+    "legendary": true,
+    "legendaryTitle": "Fractal Gate",
+    "legendaryDescription": "You may exhaust this card at the end of your turn to remove 1 of your ships from the game board and place that unit in an adjacent system that does not contain another player’s ships.",
+    "trait": [
+     "HAZARDOUS"
+    ]
+   }
+  ],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "NEBULA"
+  ],
+  "totalSpend": {
+   "resources": 2,
+   "influence": 1
+  },
+  "optimalSpend": {
+   "resources": 2,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4270": {
+  "id": "4270",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4271": {
+  "id": "4271",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4272": {
+  "id": "4272",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "BETA"
+  ],
+  "anomalies": [
+   "NEBULA"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4273": {
+  "id": "4273",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "NEBULA",
+   "ASTEROID_FIELD"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4274": {
+  "id": "4274",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [],
+  "anomalies": [
+   "ASTEROID_FIELD",
+   "GRAVITY_RIFT"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4275": {
+  "id": "4275",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "GAMMA"
+  ],
+  "anomalies": [
+   "GRAVITY_RIFT"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "4276": {
+  "id": "4276",
+  "planets": [],
+  "type": "RED",
+  "wormholes": [
+   "ALPHA",
+   "BETA"
+  ],
+  "anomalies": [
+   "SUPERNOVA"
+  ],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "83A": {
+  "id": "83A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "83B": {
+  "id": "83B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    3,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "84A": {
+  "id": "84A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    2,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "84B": {
+  "id": "84B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    3
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "85A": {
+  "id": "85A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "85B": {
+  "id": "85B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    3,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "86A": {
+  "id": "86A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "86B": {
+  "id": "86B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    3
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "87A": {
+  "id": "87A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    2
+   ],
+   [
+    2,
+    4
+   ],
+   [
+    2,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "87B": {
+  "id": "87B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    3
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "88A": {
+  "id": "88A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    2,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "88B": {
+  "id": "88B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    3,
+    5
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "89A": {
+  "id": "89A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    2,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "89B": {
+  "id": "89B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "90A": {
+  "id": "90A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    1,
+    5
+   ],
+   [
+    2,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "90B": {
+  "id": "90B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    4
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "91A": {
+  "id": "91A",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    3
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    1,
+    3
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ },
+ "91B": {
+  "id": "91B",
+  "type": "HYPERLANE",
+  "hyperlanes": [
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    3
+   ]
+  ],
+  "wormholes": [],
+  "planets": [],
+  "anomalies": [],
+  "totalSpend": {
+   "resources": 0,
+   "influence": 0
+  },
+  "optimalSpend": {
+   "resources": 0,
+   "influence": 0,
+   "flex": 0
+  }
+ }
+}

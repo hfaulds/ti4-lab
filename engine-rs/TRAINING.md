@@ -171,3 +171,121 @@ Final match against the old model (`scorer`, the v4 net at 0.227), 400 fresh see
 | `scorer:learned=gen-008,netShare=0.227,learnedScale=21.4` | 463 vs 337 | +0.158 ± 0.032 | +0.18 ± 0.06 |
 
 The learned value is still only 22.7% of the blend, so `evaluate` still carries most of the decision. Next: a policy head (see the memory of the plan), then selective search.
+
+### Policy head (2026-12-15)
+
+**Goal.** Rank the candidates of the scorer's action choice with a learned policy, and simulate and value only the top k. Today the scorer simulates and values every candidate, about 10 per action choice.
+
+**Design.** The policy scores each candidate from:
+- the current position's trunk output `t [128]`, computed once per decision;
+- the target system's embedding after message passing (`h[cand_sys]`, 64);
+- a feature row of 74 values that describes the move (`learn/policy_schema.json`).
+
+That row is computed from the move and the current position only, never from the simulated result, so pruning happens before any simulation. This is also why there are no evaluate-delta features: they would need the simulation that pruning saves.
+
+The head is an MLP (266 → 128 → 64 → 1) with a softmax over the candidates. The spec is in ARCH.md, "Policy head", and the shards in FORMAT.md, "Policy shards".
+
+Each policy row holds its own position instead of an index into the value shards. Decisions don't fall on the value shards' sampled plies, and a position costs only about 700 bytes compressed.
+
+How the bot prunes (`scorer:...,policy=<model>,policyTopK=k`):
+- Passing is always valued, outside the budget of k.
+- The strategic and tactical moves are simulated in policy order until k of them are legal.
+- The kept moves then compete exactly as before, in the generators' order.
+- With the default `policyTopK=0` nothing changes: decisions 69/69 (scorer 51,355 decisions matched) and parity 69/69.
+
+**Data.** `selfplay --policy`, 5,000 games of `scorer:learned=gen-020,netShare=0.227,learnedScale=21.5` at temperature 0.05, seeds 9,200,000+, 32 minutes. This gave 718,000 decisions in `learn/data/policy-g20` (0.5 GB), plus 5.06M value positions.
+- A choice has 9.7 candidates on average, at most 17.
+- Passing is the best candidate in 25% of decisions.
+- The top two candidates are close: the median gap is 0.054 VP, and the median spread within a decision is 0.13 VP.
+
+**Targets.** `target = 0.5·softmax(cand_value/τ) + 0.5·one_hot(best)`, with cross-entropy loss. `best` is the greedy scorer's choice: the highest blended value, not the candidate the sampling played.
+
+τ was fit by training the head alone, with gen-020's trunk frozen, on 119k decisions:
+
+| τ (VP) | top-1 | regret@3 (VP) |
+|---|---|---|
+| 0.03 | 0.499 | 0.039 |
+| 0.1 | 0.497 | 0.038 |
+| 0.3 | 0.497 | 0.036 |
+
+It hardly matters; 0.3 was kept. The soft part only orders the near-ties.
+
+**Models.**
+- `polhead-020`: that head-only run with τ = 0.3. Its trunk and value are exactly gen-020's.
+- `pol-020`: `learn/train_policy.py`, trained jointly from gen-020.
+  - One pass over the policy data: 2,396 steps of 256 decisions, each step paired with 512 value positions (TD(λ=0.7), from gen-020 plus the new games, 2.9M positions).
+  - Loss: value + 0.1·CE. Learning rates: trunk 1e-4, head 1e-3, wd 0.05, dropout 0.3. 17 minutes on MPS.
+  - The value head did not suffer. On the same validation positions, error vs result went from 0.1024 (gen-020) to 0.0967, VP MAE from 1.375 to 1.336, and winner accuracy from 0.520 to 0.545.
+  - In the arena, the policy (`policy=pol-020`) was used with gen-020 values (`learned=gen-020`), so only the pruning differs.
+
+Rust and PyTorch agree on 256 held-out decisions (2,508 candidates): max abs diff 1.0e-6 for `polhead-020` and 2.2e-6 for `pol-020` (`engine/tests/learn_net.rs` `policy_matches_pytorch`, with `POLICY_MODEL`).
+
+**Agreement with the full scorer's choice** on held-out games (35,452 decisions):
+- *top-k*: `best` is among the policy's top k.
+- *kept@k*: `best` is in what the pruned bot values, that is passing plus the top k other moves.
+- *regret@k*: VP lost by the pruned set's best.
+- *gen order*: kept@k when the first k moves are taken in the generators' order.
+
+| k | top-k (pol-020) | kept@k (pol-020) | regret@k (pol-020) | kept@k (polhead-020) | kept@k (gen order) | decisions pruned |
+|---|---|---|---|---|---|---|
+| 1 | 0.590 | 0.685 | 0.075 VP | 0.615 | 0.514 | 100% |
+| 3 | 0.876 | 0.899 | 0.022 VP | 0.859 | 0.668 | 96% |
+| 8 | 0.988 | 0.990 | 0.003 VP | 0.987 | 0.875 | 63% |
+
+`polhead-020`'s top-3 is 0.827.
+
+**Arena.** Paired seeds. Against gen-020: 300 seeds (8,500,000+), 600 games. Against `scorer`: 200 seeds (8,600,000+), 400 games. Here "ms/decision" covers every decision of the bot (prompts included), from the arena's `decide_ms`. Games/min is for a lineup of six copies of the bot, 60 games on 10 threads (seeds 8,700,000+). Full gen-020 plays at 179 games/min and about 3.05 ms/decision. Plain `scorer` takes about 1.65 ms/decision.
+
+| Policy | k | vs gen-020: win diff | VP | vs `scorer`: win diff | VP | ms/decision | games/min |
+|---|---|---|---|---|---|---|---|
+| polhead-020 | 1 | −0.660 ± 0.030 | −2.09 ± 0.06 | −0.500 ± 0.043 | −1.82 ± 0.09 | 1.5 | 396 |
+| polhead-020 | 3 | −0.237 ± 0.035 | −0.62 ± 0.06 | −0.110 ± 0.048 | −0.42 ± 0.09 | 1.9 | 302 |
+| polhead-020 | 8 | −0.027 ± 0.028 | −0.03 ± 0.04 | +0.145 ± 0.048 | +0.18 ± 0.09 | 2.8 | 194 |
+| pol-020 | 1 | −0.400 ± 0.033 | −1.29 ± 0.06 | | | 1.4 | |
+| pol-020 | 3 | −0.137 ± 0.033 | −0.38 ± 0.06 | +0.070 ± 0.043 | −0.11 ± 0.08 | 1.9 | |
+| pol-020 | 8 | −0.050 ± 0.026 | −0.04 ± 0.03 | | | 2.8 | |
+
+The arena logs are `learn/logs/policy-*.jsonl`. The pol-020 cells left blank weren't run, for lack of time. Its cost per decision matches polhead-020's (same head), so its games/min should too.
+
+**Findings.**
+- Pruning costs strength steeply even when agreement looks high. At k = 3, pol-020 keeps the full scorer's choice 90% of the time, and the value lost per decision is only 0.02 VP, yet the pruned bot loses 0.14 wins per game to the full one. The misses compound over the roughly 25 action choices a seat makes in a game. The agreement is also measured on the full scorer's own positions, not on the positions the pruned bot reaches.
+- Joint training (pol-020) roughly halves the loss of the head-only policy at the same k. More data and capacity should keep helping.
+- The speed gain is small: at most 2.2× the games per minute at k = 1, and 1.7× at k = 3. Simulating action choices is only part of a decision's cost: production, secondaries and combat prompts are untouched. Ranking also costs a forward pass and an encoding per choice.
+- At k = 8 the bot is close to full gen-020 (−0.03 ± 0.03 with polhead-020; −0.05 ± 0.03 with pol-020) and only about 8% faster.
+- Against plain `scorer`, pol-020 at k = 3 still wins slightly (+0.07 ± 0.04 wins per game), but most of gen-020's +0.16 edge is lost.
+- **Verdict:** top-k pruning of the action choice is not worth it with this policy. Use the policy instead as a prior for deeper search, as an ordering for progressive widening in MCTS, or to spend the time saved on 2-ply search of the top few.
+
+As a value network without pruning, `pol-020` lost to `gen-020`, even though it scored better on held-out data:
+
+| Bot | Win diff per game | VP per seat |
+|---|---|---|
+| `scorer:learned=pol-020,netShare=0.227,learnedScale=12.5` vs `gen-020` (150 seeds, 300 games) | −0.09 ± 0.05 | −0.27 ± 0.09 |
+
+Lower validation error is no guarantee of a stronger player, so every network still has to pass the arena gate.
+
+### Second loop: the network's weight may grow (2026-12-15 13:38 to 17:18)
+
+`learn/loop2.py --best gen-020 --start-gen 23 --games 2000 --share 0.227 --base learn/data/policy-g20`. The same loop as before, except each gate also tries the new network at netShare + 0.1, and the better passing option is kept. The replay window was the 5M positions of gen-020 self-play from the policy run, plus the last 4 generations.
+
+| Gen | Kept | netShare | Gate vs best (wins, VP) | Tracking vs `scorer` (300 games) |
+|---|---|---|---|---|
+| 23 | no | 0.227 | −0.07, +0.03 (at 0.327: −0.07, −0.03) | |
+| 24 | yes | 0.327 | +0.05, +0.15 | +0.23 ± 0.055 |
+| 25 | yes | 0.427 | +0.10, +0.15 | +0.20 ± 0.055 |
+| 26 | no | 0.427 | −0.07, −0.11 (at 0.527: −0.11, −0.19) | |
+| 27 | yes | 0.427 | +0.01, +0.09 (at 0.527: −0.07) | +0.15 ± 0.055 |
+| 28 | yes | 0.427 | +0.01, +0.08 (at 0.527: −0.09) | +0.25 ± 0.054 |
+| 29 | yes | 0.427 | +0.10, +0.08 (at 0.527: 0.00) | +0.15 ± 0.055 |
+
+The weight rose to 0.427 and stopped: 0.527 lost in every try.
+
+Final matches on the same 400 fresh seeds (8,800,000+), 800 paired games each:
+
+| Match | Games won | Win diff per game | VP per seat |
+|---|---|---|---|
+| `gen-020` (0.227, scale 21.5) vs `scorer` | 471 / 329 | +0.177 ± 0.032 | +0.39 ± 0.06 |
+| `gen-028` (0.427, scale 14.6) vs `scorer` | 497 / 303 | +0.242 ± 0.033 | +0.32 ± 0.06 |
+| `gen-029` (0.427, scale 13.5) vs `scorer` | 487 / 313 | +0.217 ± 0.033 | +0.35 ± 0.06 |
+| `gen-029` vs `gen-020` | 397 / 403 | −0.007 ± 0.032 | −0.01 ± 0.05 |
+
+The second loop is no clear gain. Against the old model, gen-028 and gen-029 are 0.04–0.07 wins per game ahead of gen-020 on the same seeds, within the noise. Head to head, gen-029 and gen-020 are even. The network now carries 43% of the blend instead of 23% at the same strength, so it has partly replaced `evaluate`, but the value it can add at 1-ply has levelled off. The levers left are deeper search, better targets, and more data per generation.

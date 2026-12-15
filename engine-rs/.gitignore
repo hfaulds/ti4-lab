@@ -8,3 +8,5 @@ learn/logs/
 learn/loop.log
 learn/loop.jsonl
 engine/tests/data/*.jsonl
+learn/loop2.log
+learn/loop2.jsonl

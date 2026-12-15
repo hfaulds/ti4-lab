@@ -271,6 +271,7 @@ fn main() {
                     .map(|s| serde_json::json!({
                         "seat": s.seat, "bot": s.bot, "vp": s.vp, "won": s.won,
                         "decisions": s.decisions, "decide_ms": (s.decide_ms * 10.0).round() / 10.0,
+                        "trades": {"proposed": s.trades.proposed, "accepted": s.trades.accepted},
                     }))
                     .collect();
                 serde_json::json!({

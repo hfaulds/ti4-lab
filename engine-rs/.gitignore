@@ -10,3 +10,6 @@ learn/loop.jsonl
 engine/tests/data/*.jsonl
 learn/loop2.log
 learn/loop2.jsonl
+learn/night*.log
+learn/night*.jsonl
+learn/night_final.jsonl

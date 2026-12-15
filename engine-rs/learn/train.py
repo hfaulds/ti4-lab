@@ -107,12 +107,16 @@ def main():
     ap.add_argument("--dropout", type=float, default=0.0)
     ap.add_argument("--group", type=int, default=16, help="shards shuffled together per worker")
     ap.add_argument("--wd", type=float, default=0.0, help="decoupled weight decay (AdamW); 0 = plain Adam")
+    ap.add_argument("--win-discount", type=float, default=1.0,
+                    help="late wins count for less: result moves toward an even split by this factor per round past --win-round")
+    ap.add_argument("--win-round", type=int, default=6)
     ap.add_argument("--eval-every", type=int, default=0, help="also validate every N batches")
     a = ap.parse_args()
 
     dev = device()
     t0 = time.time()
-    win = Window(a.data, target=a.target, lam=a.lam, value_temp=a.value_temp, max_shards=a.max_shards)
+    win = Window(a.data, target=a.target, lam=a.lam, value_temp=a.value_temp, max_shards=a.max_shards,
+                 win_discount=a.win_discount, win_round=a.win_round)
     n_val = int(win.is_val.sum())
     print(f"indexed {win.n} positions in {len(win.paths)} shards ({win.n - n_val} train, {n_val} val games' "
           f"positions, {len(win.val['target'])} val sampled; systems<={win.s_cap}, edges<={win.e_cap}) "
@@ -178,6 +182,7 @@ def main():
     side = dict(name=a.name, arch="value-net-v1 (ARCH.md)", schema_version=schema["version"], dims=model.dims,
                 data=a.data, target=a.target, positions=win.n, val_positions=len(win.val["target"]),
                 epochs=a.epochs, batch=a.batch, lr=a.lr, wd=a.wd, lam=a.lam, value_temp=a.value_temp,
+                win_discount=a.win_discount, win_round=a.win_round,
                 dropout=a.dropout, best=best, history=history)
     with open(os.path.join(HERE, "models", f"{a.name}.json"), "w") as f:
         json.dump(side, f, indent=1)

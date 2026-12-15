@@ -289,3 +289,77 @@ Final matches on the same 400 fresh seeds (8,800,000+), 800 paired games each:
 | `gen-029` vs `gen-020` | 397 / 403 | −0.007 ± 0.032 | −0.01 ± 0.05 |
 
 The second loop is no clear gain. Against the old model, gen-028 and gen-029 are 0.04–0.07 wins per game ahead of gen-020 on the same seeds, within the noise. Head to head, gen-029 and gen-020 are even. The network now carries 43% of the blend instead of 23% at the same strength, so it has partly replaced `evaluate`, but the value it can add at 1-ply has levelled off. The levers left are deeper search, better targets, and more data per generation.
+
+### Trading (2026-12-15)
+
+**Goal.** Trade by the network's per-seat result shares. In a 6-player game, a trade that helps both partners hurts the other four. The scorer's old rules don't see that:
+- It proposes the full commodity swap with a neighbour when its own blended value rises and a crude formula guesses the partner gains.
+- It accepts anything that raises its own value.
+
+The criterion here is my share of the result. Shares sum to 1, so a partner's gain counts against me in proportion to how much of a threat they are.
+
+**Design** (`scorer:...,tradeNet=1`, Rust only; it does nothing without `learned=`):
+- **Answering.** Accept iff my share after accepting (my seat, the network's `value[0]`) beats my share before by more than `tradeMargin` (default 0.002). The Support for the Throne guard and `trade=0` still apply first.
+- **Proposing** (on its own turn, before its action, as before; `net_trade_offer` in `bots/scorer.rs`).
+  - Each partner the active player may still trade with this turn gets the offers of `trade_sides`:
+    - commodity swaps, all or half of each side's, either side possibly nothing (gifts included);
+    - commodities for 1–3 trade goods, and the reverse;
+    - with `tradeNotes` (default on): a Ceasefire, Political Secret or Trade Agreement of either side's own colour, for commodities, 1–2 trade goods or the same note back.
+  - That is at most about 40 offers per partner, usually 5–20. Each offer is simulated as accepted.
+  - My gain is Δ my share. Offers that gain me more than the margin are then valued from the partner's seat; that gain is Δ their share.
+  - The bot proposes the offer with the largest Nash product gain_me × gain_partner, both above the margin. It still offers at most once per partner per round.
+  - A partner found not worth an offer isn't valued again in that round until either side's commodities or trade goods (capped at 3) change.
+  - All valuations are batched (`trade_shares`, which reuses the board's adjacency through `Shared::on_board_of`).
+- **Hidden information.** The encoding of seat s uses s's own secret objectives (rows and the hand-made secret features), action cards and held promissory notes. The partner's side is therefore valued on `public_view(state, partner, me)`, which hides that partner's private items:
+  - Their unscored secrets and action cards become unknown placeholders. The encoder skips them, so the counts (which are public) are kept but the contents are not.
+  - Notes they hold of a third player's colour become "other note" placeholders.
+  - Notes of their own colour or of the bot's stay visible. The bot can infer these, since transactions are public.
+  - Seen from any other seat, `public_view` encodes exactly like the real state (unit test).
+  - The one leak left: the engine's legality check, which says whether the partner still holds their own note.
+- **Arena counts.** `arena --out` now writes per seat `trades: {proposed: {kind: n}, accepted: {kind: n}}`. The kinds are support, note, tg, swap and gift. Accepted is counted on the proposer.
+- **Tests** (`engine/tests/trading.rs`):
+  - The clear leader (9/10 VP) offers 1 commodity for 3 of ours. The old rule accepts it (+0.9 for the trade good against −0.6 for the commodities). tradeNet refuses it: my share goes 0.0107 → 0.0100, the leader's 0.9618 → 0.9642.
+  - `public_view` hides only the private items.
+  - `trade_sides` stays small.
+  - Defaults are unchanged: `decisions` 69/69 (scorer 51,355 decisions matched), `parity` 69/69.
+
+**Arena.**
+- B is `scorer:learned=gen-029,netShare=0.427,learnedScale=13.5`; T is B with `tradeNet=1` (notes on, margin 0.002).
+- Matches: 300 seeds (8,950,000+), 600 paired games each; every seat trades with whoever it may.
+- Games/min is for the whole mixed match on 10 threads.
+- Trades are per game, summed over the 3 seats of the first bot, as proposed/accepted.
+- In (e), the `decisions`/`parity` check ran at low priority alongside, which slightly inflates its timings.
+
+| Match | Win diff per game | VP per seat | ms/decision (first bot / second) | games/min | First bot's trades: proposed/accepted |
+|---|---|---|---|---|---|
+| (a) T vs B | −0.070 ± 0.034 | −0.21 ± 0.05 | 5.35 / 3.25 | 132 | note 3.75/2.71, support 2.48/1.36, tg 1.02/0.95, swap 0.50/0.47, gift 0.17/0.12 |
+| (b) T vs B `trade=0` | −0.003 ± 0.029 | +0.00 ± 0.04 | 5.65 / 2.93 | 130 | note 4.29/0.73, swap 2.05/0.31, tg 1.44/0.24, support 2.63/1.40 |
+| (c) T vs `scorer` | +0.083 ± 0.039 | +0.17 ± 0.07 | 5.28 / 1.71 | 163 | note 4.13/1.95, tg 1.09/0.87, swap 0.55/0.51, support 2.57/1.34 |
+| (d) T `tradeNotes=0` vs B | −0.030 ± 0.032 | −0.12 ± 0.05 | 3.67 / 3.16 | 165 | tg 1.42/1.26, swap 0.70/0.64, gift 0.23/0.16, support 2.56/1.36 |
+| (e) T `tradeNotes=0,tradeMargin=0` vs B | +0.057 ± 0.034 | +0.06 ± 0.05 | 3.89 / 3.46 | 154 | tg 6.35/5.77, swap 1.08/1.04, gift 0.88/0.49, support 2.44/1.30 |
+
+- The arena logs are `learn/logs/trade-{a..e}.jsonl`.
+- In (a) the B seats proposed swap 7.64/2.45 per game. T refused most of those it was offered, while the B seats kept trading with one another.
+- For reference, B vs `scorer` on seeds 8,800,000+ was +0.217 ± 0.033. (c) at +0.083 is consistent with T costing about 0.07–0.13 wins per game.
+
+**Speed.** Six copies, 60 games, seeds 8,700,000+, 10 threads:
+
+| Bot | ms/decision | games/min |
+|---|---|---|
+| B | 3.14 | 184 |
+| T (notes on) | 5.67 | 107 |
+
+T's trades in that run, per game over all 6 seats: note 7.2/5.4, support 5.7/2.1, swap 1.8/1.6, tg 1.8/1.4; 16.6 proposed and 10.6 accepted. B's: swap 6.8/5.3, support 6.1/2.1; 13.1 proposed and 7.6 accepted.
+
+Before the partner-side pruning and the no-deal memo, T ran at 51 games/min and 11.3 ms/decision. Without notes (d, e), T costs about 0.5 ms/decision more than B.
+
+**Findings.**
+- Trading by the network's shares with notes and a 0.002 margin is worse than the old rules (−0.07 ± 0.03 wins per game). It is no better than not trading at all (b).
+  - The promissory-note trades are the main harm. The network has hardly ever seen notes change hands in self-play, so it misjudges them. Dropping them halves the loss (d).
+  - The margin was too strict. Most commodity trades move a share by less than 0.002, so T sat out the commodity economy that the B seats share.
+- With no notes and no margin (e), T trades mostly commodities for trade goods: about 6 per game, nearly all accepted. It is level with or slightly ahead of B: +0.057 ± 0.034 wins per game, +0.06 ± 0.05 VP. That is not yet significant.
+- Next:
+  - confirm (e) on more seeds, and try margins between 0 and 0.002;
+  - check (e) against six-seat tables of T, where every seat answers by shares;
+  - leave note trades off until self-play has produced games where notes change hands.
+- The defaults (`tradeNotes=1`, `tradeMargin=0.002`) were left as built, because the binaries in use were not to be rebuilt. The best setting measured is `tradeNet=1,tradeNotes=0,tradeMargin=0`.

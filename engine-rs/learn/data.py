@@ -42,7 +42,8 @@ def is_val_game(gid, every=10):
 class Window:
     """A replay window over one or more shard directories (oldest first)."""
 
-    def __init__(self, dirs, target="result", lam=0.7, value_temp=40.0, val_keep=0.1, max_shards=None, seed=0):
+    def __init__(self, dirs, target="result", lam=0.7, value_temp=40.0, val_keep=0.1, max_shards=None, seed=0,
+                 win_discount=1.0, win_round=6):
         self.paths = [p for d in dirs for p in shard_paths(d)][:max_shards]
         self.dir_of = {p: di for di, d in enumerate(dirs) for p in shard_paths(d)}
         if not self.paths:
@@ -75,7 +76,8 @@ class Window:
         res = L["result"]
         self.winner = torch.where(res.max(1).values >= 0.999, res.argmax(1), torch.full((n,), -1))
         self.scorer = value_shares(L["value_now"], L["present"], value_temp)
-        self.target = td_targets(L, self.scorer, lam) if target == "td" else res.clone()
+        goal = discounted_result(L, res, win_discount, win_round)
+        self.target = td_targets(L, self.scorer, lam, goal) if target == "td" else goal
         self.lab = dict(target=self.target, winner=self.winner, final_vp=L["final_vp"], round=L["round"].long(),
                         is_val=self.is_val, result=res, scorer=self.scorer)
         self.val = self._attach({k: torch.cat([v[k] for v in val]) for k in val[0]}) if val else None
@@ -166,7 +168,24 @@ def value_shares(value_now, present, value_temp):
     return torch.where(already.unsqueeze(1), vn, shares)
 
 
-def td_targets(L, V, lam):
+def discounted_result(L, res, gamma, win_round):
+    """The result with late wins counted for less: each game's result moves
+    toward an even split over the present seats by gamma per round the game
+    ended after `win_round` (gamma = 1 leaves it unchanged). Metrics against
+    the result still use the undiscounted one."""
+    if gamma >= 1.0:
+        return res.clone()
+    gid = L["gid"]
+    _, inv = torch.unique(gid, return_inverse=True)
+    end = torch.zeros(int(inv.max()) + 1, dtype=torch.long).scatter_reduce(
+        0, inv, L["round"].long(), reduce="amax")[inv]
+    present = L["present"].float()
+    even = present / present.sum(1, keepdim=True).clamp(min=1)
+    k = (gamma ** (end - win_round).clamp(min=0).float()).unsqueeze(1)
+    return even + (res.float() - even) * k
+
+
+def td_targets(L, V, lam, result=None):
     """TD(lambda) value target (TRAINING.md "Targets"), bootstrapping from V
     (value_shares of value_now). For each (game, seat), positions ordered by
     ply; succ(t) is the first later position of that seat with
@@ -174,7 +193,7 @@ def td_targets(L, V, lam):
       G(t) = (1 - lam) * V(succ) + lam * G(succ),
       G(t) = result(t)                 when there is no successor."""
     V = V.numpy()
-    G = L["result"].float().clone().numpy()
+    G = (L["result"] if result is None else result).float().clone().numpy()
     key = (L["gid"] * 8 + L["seat"].long()).numpy()
     order = np.lexsort((L["ply"].numpy(), key))
     keys, rounds = key[order], L["round"].numpy()[order]

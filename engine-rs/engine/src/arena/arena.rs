@@ -14,7 +14,7 @@ use crate::engine::apply_action;
 use crate::engine::control::{scored_objectives, victory_points};
 use crate::engine::helpers::open_prompts;
 use crate::engine::testing::{bot_move, test_game, TestGameOptions, TEST_FACTIONS};
-use crate::state::{FactionId, GameState, Phase, PlayerId};
+use crate::state::{FactionId, GameState, Phase, PlayerId, TransactionSide};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FactionPool {
@@ -70,6 +70,44 @@ pub struct SeatResult {
     pub fallbacks: usize,
     pub decide_ms: f64,
     pub actions: IndexMap<String, usize>,
+    /// Transactions this seat proposed, and those of them accepted, by `trade_kind`.
+    pub trades: TradeStats,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TradeStats {
+    pub proposed: IndexMap<String, usize>,
+    pub accepted: IndexMap<String, usize>,
+}
+
+/// A transaction's kind, for the arena's counts: "support" (Support for the
+/// Throne changes hands), "note" (another promissory note), "tg" (trade
+/// goods on either side), "swap" (commodities both ways), "gift" (one side
+/// gives nothing), "other".
+pub fn trade_kind(give: &TransactionSide, receive: &TransactionSide) -> &'static str {
+    let notes = |s: &TransactionSide| s.promissory_notes.clone().unwrap_or_default();
+    let all: Vec<_> = notes(give).into_iter().chain(notes(receive)).collect();
+    let n = |v: Option<i32>| v.unwrap_or(0);
+    let empty = |s: &TransactionSide| {
+        n(s.trade_goods) == 0
+            && n(s.commodities) == 0
+            && notes(s).is_empty()
+            && s.relic_fragments.as_ref().is_none_or(Vec::is_empty)
+            && s.action_cards.as_ref().is_none_or(Vec::is_empty)
+    };
+    if all.iter().any(|x| x.id == "sftt") {
+        "support"
+    } else if !all.is_empty() {
+        "note"
+    } else if empty(give) || empty(receive) {
+        "gift"
+    } else if n(give.trade_goods) > 0 || n(receive.trade_goods) > 0 {
+        "tg"
+    } else if n(give.commodities) > 0 && n(receive.commodities) > 0 {
+        "swap"
+    } else {
+        "other"
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,6 +334,7 @@ pub fn play_game(
     let mut fallbacks = vec![0usize; n];
     let mut decide_ms = vec![0f64; n];
     let mut actions: Vec<IndexMap<String, usize>> = vec![IndexMap::new(); n];
+    let mut trades: Vec<TradeStats> = vec![TradeStats::default(); n];
     let mut vp_by_round: Vec<BTreeMap<usize, i32>> = vec![BTreeMap::new(); n];
     let mut support_round: Vec<Option<i32>> = vec![None; n];
     let mut errors: Vec<String> = Vec::new();
@@ -327,6 +366,17 @@ pub fn play_game(
             if errors.len() < MAX_ERRORS {
                 errors.push(e);
             }
+        }
+        match &step.action {
+            GameAction::ProposeTransaction { give, receive, .. } => {
+                *trades[step.player as usize].proposed.entry(trade_kind(give, receive).into()).or_insert(0) += 1;
+            }
+            GameAction::AnswerTransaction { transaction, accept: true } => {
+                if let Some(t) = state.transactions.iter().find(|t| t.id == *transaction) {
+                    *trades[t.from as usize].accepted.entry(trade_kind(&t.give, &t.receive).into()).or_insert(0) += 1;
+                }
+            }
+            _ => {}
         }
         state = step.next;
         if counts(&step.action) {
@@ -375,6 +425,7 @@ pub fn play_game(
                 fallbacks: fallbacks[id],
                 decide_ms: decide_ms[id],
                 actions: actions[id].clone(),
+                trades: trades[id].clone(),
             }
         })
         .collect();

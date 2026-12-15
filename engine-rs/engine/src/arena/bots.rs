@@ -104,7 +104,7 @@ fn js_number_of(raw: Option<&str>) -> f64 {
     t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-const NUMERIC_OPTIONS: [&str; 16] = [
+const NUMERIC_OPTIONS: [&str; 17] = [
     "targets",
     "attacks",
     "attackOdds",
@@ -121,6 +121,7 @@ const NUMERIC_OPTIONS: [&str; 16] = [
     "closingCards",
     "temperature",
     "learnedScale",
+    "tradeMargin",
 ];
 
 /// A bot by name, as `botNamed`: "baseline", "passive", "scorer", a preset
@@ -208,14 +209,17 @@ pub fn bot_named(name: &str) -> Box<dyn Bot> {
                     "closingCards" => o.closing_cards = value,
                     "temperature" => o.temperature = value,
                     "learnedScale" => o.learned_scale = value,
+                    "tradeMargin" => o.trade_margin = value,
                     _ => unreachable!(),
                 }
-            } else if matches!(key, "retreat" | "vote" | "trade" | "planCosts" | "planResearch") {
+            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "planCosts" | "planResearch") {
                 let on = value != 0.0;
                 match key {
                     "retreat" => options.retreat = on,
                     "vote" => options.vote = on,
                     "trade" => options.trade = on,
+                    "tradeNet" => options.trade_net = on,
+                    "tradeNotes" => options.trade_notes = on,
                     "planCosts" => options.plan_costs = on,
                     _ => options.plan_research = on,
                 }

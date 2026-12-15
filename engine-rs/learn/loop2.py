@@ -41,7 +41,7 @@ BIN = os.path.join(ROOT, "target", "release")
 def log(msg):
     line = f"{dt.datetime.now():%H:%M:%S} {msg}"
     print(line, flush=True)
-    with open(os.path.join(HERE, "loop2.log"), "a") as f:
+    with open(os.path.join(HERE, f"{ARGS.log_name}.log"), "a") as f:
         f.write(line + "\n")
 
 
@@ -96,6 +96,8 @@ ap.add_argument("--share", type=float, default=0.5, help="starting netShare of t
 ap.add_argument("--share-step", type=float, default=0.1)
 ap.add_argument("--share-max", type=float, default=0.9)
 ap.add_argument("--log-name", default="loop2")
+ap.add_argument("--prefix", default="gen", help="names of generations' data and models")
+ap.add_argument("--win-discount", type=float, default=1.0)
 ap.add_argument("--base", nargs="*", default=["learn/data/warm-sparse"], help="always in the replay window")
 ap.add_argument("--window", type=int, default=4, help="generations in the replay window")
 ap.add_argument("--gate-seeds", type=int, default=150)
@@ -116,20 +118,21 @@ while True:
     rec = {"gen": g, "best_before": best, "share_before": share}
     try:
         # 1. self-play
-        data = f"learn/data/gen-{g:03d}"
+        data = f"learn/data/{ARGS.prefix}-{g:03d}"
         run([os.path.join(BIN, "selfplay"), "--bots", bot(best, best_scale, share, ARGS.temperature),
              "--games", str(ARGS.games), "--first-seed", str(4_000_000 + g * 10_000), "--threads", str(ARGS.threads),
-             "--sample-every", str(ARGS.sample_every), "--out", data], out=os.path.join(HERE, f"logs/gen-{g:03d}.selfplay"))
+             "--sample-every", str(ARGS.sample_every), "--out", data], out=os.path.join(HERE, f"logs/{ARGS.prefix}-{g:03d}.selfplay"))
         gens.append(data)
         if dt.datetime.now() >= end:
             log("deadline reached after self-play")
             break
         # 2. train
-        name = f"gen-{g:03d}"
+        name = f"{ARGS.prefix}-{g:03d}"
         window = ARGS.base + gens[-ARGS.window:]
         run([PY, os.path.join(HERE, "train.py"), "--name", name, "--data", *window, "--target", "td", "--lam", "0.7",
              "--epochs", "1", "--lr", str(ARGS.lr), "--dropout", "0.3", "--wd", "0.05", "--group", "32",
-             "--init", os.path.join(HERE, "models", f"{best}.pt")], out=os.path.join(HERE, f"logs/{name}.train"))
+             "--init", os.path.join(HERE, "models", f"{best}.pt"),
+             "--win-discount", str(ARGS.win_discount)], out=os.path.join(HERE, f"logs/{name}.train"))
         with open(os.path.join(HERE, "models", f"{name}.json")) as f:
             rec["val"] = {k: v for k, v in json.load(f).get("best", {}).items() if not isinstance(v, (dict, list))}
         # 3. scale

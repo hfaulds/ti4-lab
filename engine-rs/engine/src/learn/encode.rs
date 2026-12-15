@@ -489,7 +489,17 @@ impl Shared {
                 }
             }
         }
-        let publics = state
+        Shared { edges, publics: Shared::publics_of(state) }
+    }
+
+    /// `Shared` for a position on the same board as `base` (same systems
+    /// and adjacency, e.g. after a transaction): reuses its edges.
+    pub fn on_board_of(base: &Shared, state: &GameState) -> Shared {
+        Shared { edges: base.edges.clone(), publics: Shared::publics_of(state) }
+    }
+
+    fn publics_of(state: &GameState) -> Vec<[(bool, f32, bool); 16]> {
+        state
             .public_objectives
             .iter()
             .filter(|o| o.revealed)
@@ -503,8 +513,7 @@ impl Shared {
                 }
                 per
             })
-            .collect();
-        Shared { edges, publics }
+            .collect()
     }
 }
 

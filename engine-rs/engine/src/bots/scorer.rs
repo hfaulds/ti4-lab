@@ -84,6 +84,15 @@ pub struct ScorerOptions {
     /// tactical candidates are simulated and valued (passing always is).
     /// 0, the default, evaluates every candidate.
     pub policy_top_k: usize,
+    /// Rust only (engine-rs/TRAINING.md, "Trading"; `tradeNet=1`): with a
+    /// learned model, propose and answer transactions by the network's
+    /// result shares instead of the TypeScript bot's rules. Ignored without one.
+    pub trade_net: bool,
+    /// Share of the result a trade must gain, for each side, under
+    /// `trade_net` (`tradeMargin`).
+    pub trade_margin: f64,
+    /// Whether `trade_net` offers promissory notes (`tradeNotes`).
+    pub trade_notes: bool,
 }
 
 pub const DEFAULT_NETWORK: &str = "v4-td-large";
@@ -124,6 +133,9 @@ pub fn default_scorer() -> ScorerOptions {
         temperature: 0.0,
         policy: None,
         policy_top_k: 0,
+        trade_net: false,
+        trade_margin: 0.002,
+        trade_notes: true,
     }
 }
 
@@ -237,6 +249,9 @@ pub struct ScorerBot {
     plans: HashMap<PlayerId, RoundPlan>,
     offered: HashMap<PlayerId, OfferRecord>,
     support_offered: HashMap<PlayerId, OfferRecord>,
+    /// `trade_net`: (me, partner) -> `trade_key` when no offer to them was
+    /// worth making; not valued again until the key changes.
+    no_deal: HashMap<(PlayerId, PlayerId), [i32; 5]>,
     /// Draws made for exploration, mixed into its random numbers.
     draws: std::cell::Cell<u64>,
 }
@@ -258,6 +273,7 @@ impl ScorerBot {
             plans: HashMap::new(),
             offered: HashMap::new(),
             support_offered: HashMap::new(),
+            no_deal: HashMap::new(),
             draws: std::cell::Cell::new(0),
         }
     }
@@ -795,10 +811,110 @@ impl ScorerBot {
             return Some(answer(false));
         }
         let accepted = apply_action(state, id, &answer(true));
+        if let Some(net) = self.trade_net() {
+            return Some(answer(match accepted {
+                Ok(next) => {
+                    let shares = trade_shares(&net, &[(state, id), (&next, id)]);
+                    (shares[1] - shares[0]) as f64 > self.o.trade_margin
+                }
+                Err(_) => false,
+            }));
+        }
         Some(answer(match accepted {
             Ok(next) => self.value(&next, id) > self.value(state, id),
             Err(_) => false,
         }))
+    }
+
+    /// The learned network to trade by, under `trade_net`.
+    fn trade_net(&self) -> Option<Arc<ValueNet>> {
+        if self.o.trade_net {
+            self.o.learned.clone()
+        } else {
+            None
+        }
+    }
+
+    /// `trade_net`'s proposal (engine-rs/TRAINING.md, "Trading"): every
+    /// offer of `trade_sides` to each partner the bot may still trade with
+    /// this turn, simulated as accepted. My gain is the change in my network
+    /// share; the partner's, the change in theirs, valued from their seat on
+    /// `public_view`s (what the bot can know of them). Offers the bot takes
+    /// the one with the largest product of gains, both above `trade_margin`.
+    fn net_trade_offer(&mut self, state: &GameState, id: PlayerId, net: &ValueNet) -> Option<GameAction> {
+        let mut record = self.offered.remove(&id).unwrap_or_default();
+        if record.round != state.round {
+            record = OfferRecord { round: state.round, partners: HashSet::new() };
+        }
+        let mut partners: Vec<PlayerId> = Vec::new();
+        let mut offers: Vec<(usize, GameAction, GameState)> = Vec::new();
+        for &partner in &state.seating {
+            if partner == id
+                || record.partners.contains(&partner)
+                || state.players[&partner].eliminated
+                || state.traded_with.contains(&partner)
+                || self.no_deal.get(&(id, partner)) == Some(&trade_key(state, id, partner))
+            {
+                continue;
+            }
+            let k = partners.len();
+            for (give, receive) in trade_sides(state, id, partner, self.o.trade_notes) {
+                let offer = GameAction::ProposeTransaction { to: partner, give, receive };
+                let Ok(proposed) = apply_action(state, id, &offer) else { continue };
+                let transaction = proposed.transactions.last().unwrap().id;
+                let answer = GameAction::AnswerTransaction { transaction, accept: true };
+                let Ok(accepted) = apply_action(&proposed, partner, &answer) else { continue };
+                if accepted.players[&id].eliminated || accepted.players[&partner].eliminated {
+                    continue;
+                }
+                offers.push((k, offer, accepted));
+            }
+            if offers.last().is_some_and(|o| o.0 == k) {
+                partners.push(partner);
+            }
+        }
+        let mut chosen: Option<(PlayerId, GameAction)> = None;
+        if !offers.is_empty() {
+            let margin = self.o.trade_margin;
+            // My gains first; only offers that gain me enough are valued for the partner.
+            let mut items: Vec<(&GameState, PlayerId)> = vec![(state, id)];
+            items.extend(offers.iter().map(|(_, _, end)| (end, id)));
+            let shares = trade_shares(net, &items);
+            let mine: Vec<f64> = shares[1..].iter().map(|&s| (s - shares[0]) as f64).collect();
+            let kept: Vec<usize> = (0..offers.len()).filter(|&i| mine[i] > margin).collect();
+            let mut used: Vec<usize> = kept.iter().map(|&i| offers[i].0).collect();
+            used.sort_unstable();
+            used.dedup();
+            if !kept.is_empty() {
+                let befores: Vec<GameState> = used.iter().map(|&k| public_view(state, partners[k], id)).collect();
+                let afters: Vec<GameState> =
+                    kept.iter().map(|&i| public_view(&offers[i].2, partners[offers[i].0], id)).collect();
+                let mut items: Vec<(&GameState, PlayerId)> =
+                    befores.iter().zip(&used).map(|(s, &k)| (s, partners[k])).collect();
+                items.extend(afters.iter().zip(&kept).map(|(s, &i)| (s, partners[offers[i].0])));
+                let theirs = trade_shares(net, &items);
+                let mut top = 0.0;
+                for (j, &i) in kept.iter().enumerate() {
+                    let (k, offer, _) = &offers[i];
+                    let before = theirs[used.iter().position(|u| u == k).unwrap()];
+                    let gain = (theirs[used.len() + j] - before) as f64;
+                    if gain > margin && mine[i] * gain > top {
+                        top = mine[i] * gain;
+                        chosen = Some((partners[*k], offer.clone()));
+                    }
+                }
+            }
+        }
+        for &partner in &partners {
+            if chosen.as_ref().is_none_or(|c| c.0 != partner) {
+                self.no_deal.insert((id, partner), trade_key(state, id, partner));
+            }
+        }
+        if let Some((partner, _)) = &chosen {
+            record.partners.insert(*partner);
+        }
+        self.offered.insert(id, record);
+        chosen.map(|c| c.1)
     }
 
     /// The strategic and tactical moves of an action-phase turn, before
@@ -906,7 +1022,11 @@ impl ScorerBot {
             return swap;
         }
         if self.o.trade {
-            if let Some(offer) = self.trade_offer(state, id) {
+            let offer = match self.trade_net() {
+                Some(net) => self.net_trade_offer(state, id, &net),
+                None => self.trade_offer(state, id),
+            };
+            if let Some(offer) = offer {
                 return offer;
             }
         }
@@ -1056,6 +1176,121 @@ fn move_ranks(moves: &[(GameAction, Option<usize>)]) -> Vec<usize> {
 
 fn side_with_commodities(n: i32) -> TransactionSide {
     TransactionSide { trade_goods: None, commodities: Some(n), promissory_notes: None, relic_fragments: None, action_cards: None }
+}
+
+/// The offers `trade_net` considers from `id` to `partner`: (what `id`
+/// gives, what it asks for). Commodity swaps (all or half of each side's,
+/// either side possibly nothing), commodities for 1-3 trade goods and back,
+/// and a Ceasefire, Political Secret or Trade Agreement of either side's own
+/// colour (still held by its owner) for commodities, 1-2 trade goods, or the
+/// same note of the other side. Illegal ones are dropped by the caller.
+pub fn trade_sides(state: &GameState, id: PlayerId, partner: PlayerId, notes: bool) -> Vec<(TransactionSide, TransactionSide)> {
+    let empty = TransactionSide { trade_goods: None, commodities: None, promissory_notes: None, relic_fragments: None, action_cards: None };
+    let goods = |n: i32| TransactionSide { trade_goods: Some(n), ..empty.clone() };
+    let note = |kind: &str, owner: PlayerId| TransactionSide {
+        promissory_notes: Some(vec![PromissoryNote { id: kind.into(), owner }]),
+        ..empty.clone()
+    };
+    let amounts = |n: i32| -> Vec<i32> {
+        let mut v = vec![n, (n + 1) / 2];
+        v.dedup();
+        v.retain(|&a| a > 0);
+        v
+    };
+    let (me, them) = (&state.players[&id], &state.players[&partner]);
+    let (mine, theirs) = (amounts(me.commodities), amounts(them.commodities));
+    let mut out: Vec<(TransactionSide, TransactionSide)> = Vec::new();
+    let with_none = |v: &[i32]| std::iter::once(0).chain(v.iter().copied()).collect::<Vec<i32>>();
+    for &a in &with_none(&mine) {
+        for &b in &with_none(&theirs) {
+            if a > 0 || b > 0 {
+                let side = |n: i32| if n > 0 { side_with_commodities(n) } else { empty.clone() };
+                out.push((side(a), side(b)));
+            }
+        }
+    }
+    for &a in &mine {
+        for t in 1..=them.trade_goods.min(3) {
+            out.push((side_with_commodities(a), goods(t)));
+        }
+    }
+    for t in 1..=me.trade_goods.min(3) {
+        for &b in &theirs {
+            out.push((goods(t), side_with_commodities(b)));
+        }
+    }
+    let holds_own = |who: PlayerId, kind: &str| state.players[&who].promissory_notes.iter().any(|n| n.id == kind && n.owner == who);
+    for kind in TRADE_NOTES.iter().filter(|_| notes) {
+        if holds_own(id, kind) {
+            if let Some(&b) = theirs.first() {
+                out.push((note(kind, id), side_with_commodities(b)));
+            }
+            for t in 1..=them.trade_goods.min(2) {
+                out.push((note(kind, id), goods(t)));
+            }
+            if holds_own(partner, kind) {
+                out.push((note(kind, id), note(kind, partner)));
+            }
+        }
+        if holds_own(partner, kind) {
+            if let Some(&a) = mine.first() {
+                out.push((side_with_commodities(a), note(kind, partner)));
+            }
+            for t in 1..=me.trade_goods.min(2) {
+                out.push((goods(t), note(kind, partner)));
+            }
+        }
+    }
+    out
+}
+
+/// What `trade_sides` depends on, with the round: while it stands, a
+/// partner found not worth an offer is not valued again.
+fn trade_key(state: &GameState, id: PlayerId, partner: PlayerId) -> [i32; 5] {
+    let (me, them) = (&state.players[&id], &state.players[&partner]);
+    [state.round, me.commodities, them.commodities, me.trade_goods.min(3), them.trade_goods.min(3)]
+}
+
+/// The promissory notes `trade_sides` offers.
+const TRADE_NOTES: [&str; 3] = ["cf", "ps", "ta"];
+
+/// `state` with what `viewer` cannot know of `seat` hidden, for valuing it
+/// from `seat`'s side: `seat`'s unscored secret objectives and action cards
+/// become unknown placeholders (their counts, which are public, stay), and so
+/// do the promissory notes it holds of a third player's colour. The encoding
+/// skips unknown objectives and cards, and counts an unknown note only in
+/// its "other notes" column.
+pub fn public_view(state: &GameState, seat: PlayerId, viewer: PlayerId) -> GameState {
+    let mut view = state.clone();
+    let player = view.players.get_mut(&seat).expect("seat exists");
+    for secret in player.secret_objectives.iter_mut() {
+        *secret = "hidden".into();
+    }
+    for card in player.action_cards.iter_mut() {
+        *card = "hidden".into();
+    }
+    for note in player.promissory_notes.iter_mut() {
+        if note.owner != seat && note.owner != viewer {
+            note.id = "hidden".into();
+        }
+    }
+    view
+}
+
+/// The learned network's result share for each (position, seat), seen from that seat.
+/// Every position must be on the first one's board (a transaction changes no board).
+pub fn trade_shares(net: &ValueNet, items: &[(&GameState, PlayerId)]) -> Vec<f32> {
+    let Some(&(first, _)) = items.first() else { return Vec::new() };
+    let board = Shared::new(first);
+    let encoded: Vec<Encoded> = items
+        .iter()
+        .map(|&(s, seat)| {
+            let mut e = Encoded::new();
+            encode_with(s, seat, &Shared::on_board_of(&board, s), &mut e);
+            e
+        })
+        .collect();
+    net.evaluate_batch(&encoded.iter().map(Inputs::from).collect::<Vec<_>>()).iter().map(|o| o.value[0]).collect()
 }
 
 impl Bot for ScorerBot {

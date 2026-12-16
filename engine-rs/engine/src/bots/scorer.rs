@@ -93,6 +93,11 @@ pub struct ScorerOptions {
     pub trade_margin: f64,
     /// Whether `trade_net` offers promissory notes (`tradeNotes`).
     pub trade_notes: bool,
+    /// Rust only (engine-rs/TRAINING.md, "Strategy cards through the
+    /// network"; `netCards=1`): with a learned model, pick the strategy card
+    /// whose resulting position `values` rates highest (sampled under
+    /// `temperature`), instead of the card preferences. Ignored without one.
+    pub net_cards: bool,
 }
 
 pub const DEFAULT_NETWORK: &str = "v4-td-large";
@@ -136,6 +141,7 @@ pub fn default_scorer() -> ScorerOptions {
         trade_net: false,
         trade_margin: 0.002,
         trade_notes: true,
+        net_cards: false,
     }
 }
 
@@ -1119,6 +1125,10 @@ impl ScorerBot {
             return GameAction::PickStrategyCard { card: explored };
         }
         let cards = available_strategy_cards(state);
+        if self.o.net_cards && self.o.learned.is_some() {
+            let picks = cards.into_iter().map(|card| GameAction::PickStrategyCard { card }).collect();
+            return self.best(state, seat, picks, true).expect("a strategy card");
+        }
         let context = self.o.card_model.as_ref().map(|m| context_of(m, &features(state, seat)));
         let faction = serde_json::to_value(state.players[&seat].faction).unwrap();
         let faction = faction.as_str().unwrap_or_default().to_string();

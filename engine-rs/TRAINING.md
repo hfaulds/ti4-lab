@@ -431,3 +431,33 @@ The old gate kept almost half of the networks that were no better, which explain
 Live checks on fresh seeds:
 - `nC-008` vs `gen-029` was accepted at 400 seeds: +0.087 ± 0.033.
 - `nA-007` vs `gen-029` was rejected at the 800-seed cap: +0.033 ± 0.023, VP +0.11 ± 0.04.
+
+### Strategy cards through the network (2026-12-16)
+
+`netCards=1` (scorer option, off by default): with a learned model, the bot applies each available strategy card's pick and takes the one whose resulting position `values` rates highest. That is the same blended value as every other move, sampled under `temperature` in self-play. Otherwise the card preferences decide, as before. `cargo run --release --example card_picks -- A B SEEDS FIRST` tallies the picks by card and pick position.
+
+**As trained (nC-008).** Gate vs plain `nC-008`: rejected at 100 seeds, −0.13 ± 0.065 wins per game, −0.37 VP. The network's picks were far from the heuristic's (60 seeds):
+
+| | Leadership | Imperial | Politics |
+|---|---|---|---|
+| Network, first pick of the round | 1 | 95 | 119 |
+| Heuristic, first pick of the round | 186 | 163 | 0 |
+
+This looks like a selection bias. Every pick in its training games was the heuristic's, so a card's value is mixed up with the positions the heuristic takes it in. For example, Leadership is the heuristic's pick when nothing better is on offer.
+
+**One round of pick exploration (cards-001).**
+- Self-play: 2,400 games of `nC-008` with `explorePicks=0.3` (a uniformly random card 30% of the time), seeds 4,500,000+.
+- Training: from nC-008 on the policy-g20 base, nC-009 to nC-011 and the new games, with the 0.85 win discount. Scale 20.9.
+- The picks moved: Politics as a first pick fell from about 1 in 3 to 1 in 13, and Imperial led. Leadership was still almost never picked.
+
+| Match | Seeds | Win diff per game | VP per seat |
+|---|---|---|---|
+| cards-001, heuristic picks vs nC-008 | 550 (gate rejected) | 0.000 ± 0.027 | +0.02 ± 0.05 |
+| cards-001, network picks vs cards-001, heuristic picks | 800 (cap) | +0.048 ± 0.023 | −0.06 ± 0.04 |
+| cards-001, network picks vs nC-008 | 400 fixed | −0.050 ± 0.033 | −0.17 ± 0.06 |
+
+**Findings.**
+- Training on random-pick games did not hurt the network: cards-001 with heuristic picks equals nC-008.
+- Its picks beat the heuristic's when the opponents are the same network picking by the heuristic, but lose to plain nC-008, by VP most clearly. So the gain does not carry over to the real opponent.
+- One round of exploration is not enough to undo the bias. `netCards` stays off.
+- Next, if pursued: several generations of self-play with `netCards=1,explorePicks=0.3`, so the network learns from its own picks and from random ones, gated against the heuristic-picking best.

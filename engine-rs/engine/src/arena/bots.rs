@@ -212,7 +212,7 @@ pub fn bot_named(name: &str) -> Box<dyn Bot> {
                     "tradeMargin" => o.trade_margin = value,
                     _ => unreachable!(),
                 }
-            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "planCosts" | "planResearch") {
+            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "planCosts" | "planResearch") {
                 let on = value != 0.0;
                 match key {
                     "retreat" => options.retreat = on,
@@ -220,6 +220,7 @@ pub fn bot_named(name: &str) -> Box<dyn Bot> {
                     "trade" => options.trade = on,
                     "tradeNet" => options.trade_net = on,
                     "tradeNotes" => options.trade_notes = on,
+                    "netCards" => options.net_cards = on,
                     "planCosts" => options.plan_costs = on,
                     _ => options.plan_research = on,
                 }

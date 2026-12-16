@@ -363,3 +363,46 @@ Before the partner-side pruning and the no-deal memo, T ran at 51 games/min and 
   - check (e) against six-seat tables of T, where every seat answers by shares;
   - leave note trades off until self-play has produced games where notes change hands.
 - The defaults (`tradeNotes=1`, `tradeMargin=0.002`) were left as built, because the binaries in use were not to be rebuilt. The best setting measured is `tradeNet=1,tradeNotes=0,tradeMargin=0`.
+
+### Overnight settings experiment (2026-12-15 18:04 to 2026-12-16 06:33)
+
+`learn/night.sh`: three `loop2.py` runs from gen-029 (netShare 0.427, scale 13.5) in equal time slots, one after another, then `learn/night_final.py`. All three kept the base window (`policy-g20`).
+- **A, control:** loop2's settings, 1,200 games a generation (loop2's default; the second loop had used 2,000), window = base + last 4 generations.
+- **B, more data:** 4,000 games a generation, window = base + last 8.
+- **C, faster wins:** as A, with `--win-discount 0.85`: a game's result is pulled toward even by 0.85 for each round it ends past round 6 (see `data.py` `discounted_result`).
+
+Gates (150 seeds, wins per game against the run's current best; "up" = at netShare 0.527):
+
+| Gen | A | B | C |
+|---|---|---|---|
+| 1 | 0.00 (up +0.05) | −0.11 | −0.07 |
+| 2 | −0.19 | −0.13 (up −0.01) | +0.01 |
+| 3 | **+0.05 kept** | −0.15 | **+0.06 kept** |
+| 4 | +0.01 (VP −0.04) | −0.09 | −0.10 |
+| 5 | −0.09 | −0.19 (up −0.36) | −0.01 |
+| 6 | −0.03 | | −0.09 |
+| 7 | **+0.03 kept** | | −0.09 |
+| 8 | −0.01 | | **+0.07 kept** |
+| 9 | −0.04 | | −0.31 |
+| 10 | 0.00 | | −0.12 |
+| 11 | −0.13 | | |
+
+netShare stayed at 0.427 in every run; 0.527 never passed.
+
+Final matches on 400 fresh seeds (9,900,000+), 800 paired games each:
+
+| Match | Win diff per game | VP per seat |
+|---|---|---|
+| A's best `nA-007` (scale 18.0) vs `gen-029` | −0.060 ± 0.033 | −0.01 ± 0.05 |
+| C's best `nC-008` (scale 17.9) vs `gen-029` | +0.102 ± 0.033 | +0.24 ± 0.05 |
+| `nA-007` vs `scorer` | +0.250 ± 0.030 | +0.40 ± 0.06 |
+| `nC-008` vs `scorer` | +0.255 ± 0.032 | +0.44 ± 0.05 |
+| `gen-029` vs `scorer` | +0.217 ± 0.032 | +0.37 ± 0.06 |
+
+Confirmation on another 400 seeds (9,950,000+): `nC-008` vs `gen-029` +0.037 ± 0.033, VP +0.05 ± 0.05. Pooled over the 1,600 games: 856 wins to 744, **+0.070 ± 0.023**.
+
+**Findings.**
+- **A (control):** the plateau holds. The two kept networks passed their gates by noise; `nA-007` is no better than gen-029 on fresh seeds.
+- **B (more data):** nothing passed, and the gates got worse as the window grew (gen 5: −0.19, −0.67 VP). Since nothing was kept, all of B's data came from gen-029's own play, so each generation trained longer on the same policy's games, from the same start. More steps at lr 1e-4 seem to pull the network away from gen-029 rather than past it. This is a guess, not tested. More games per generation is not, on its own, a lever.
+- **C (faster wins):** the only run that moved, about +0.07 wins per game over gen-029 across 1,600 games (3σ). It does not, though, win sooner. Its wins against gen-029 end at a mean round of 7.2–7.3, with 18–20% won by round 6; gen-029's are 7.2–7.3 and 22–24%. The gain more likely comes from the discount shrinking the noisy late-game part of the target (long games are decided by many later moves) than from a faster style. Against `scorer` it does win faster: 29% of its wins by round 6, vs 20% for `scorer`.
+- Next: keep `--win-discount 0.85` as the default for later loops. The gate is the bottleneck: at 150 seeds its ±0.05 noise is as big as the gains, so two of four "kept" networks were noise. A sequential gate (keep playing until the result is clear) is the next fix, before strategy cards through the network.

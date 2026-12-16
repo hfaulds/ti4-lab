@@ -104,7 +104,7 @@ fn js_number_of(raw: Option<&str>) -> f64 {
     t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-const NUMERIC_OPTIONS: [&str; 17] = [
+const NUMERIC_OPTIONS: [&str; 22] = [
     "targets",
     "attacks",
     "attackOdds",
@@ -122,6 +122,11 @@ const NUMERIC_OPTIONS: [&str; 17] = [
     "temperature",
     "learnedScale",
     "tradeMargin",
+    "search",
+    "searchC",
+    "lookahead",
+    "lookaheadTop",
+    "replyK",
 ];
 
 /// A bot by name, as `botNamed`: "baseline", "passive", "scorer", a preset
@@ -210,6 +215,11 @@ pub fn bot_named(name: &str) -> Box<dyn Bot> {
                     "temperature" => o.temperature = value,
                     "learnedScale" => o.learned_scale = value,
                     "tradeMargin" => o.trade_margin = value,
+                    "search" => o.search = Some(value.max(0.0) as usize),
+                    "searchC" => o.search_c = value,
+                    "lookahead" => o.lookahead = Some(value.max(0.0) as usize),
+                    "lookaheadTop" => o.lookahead_top = value.max(1.0) as usize,
+                    "replyK" => o.reply_k = value.max(1.0) as usize,
                     _ => unreachable!(),
                 }
             } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "planCosts" | "planResearch") {

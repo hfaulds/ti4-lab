@@ -98,6 +98,20 @@ pub struct ScorerOptions {
     /// whose resulting position `values` rates highest (sampled under
     /// `temperature`), instead of the card preferences. Ignored without one.
     pub net_cards: bool,
+    /// Rust only (engine-rs/TRAINING.md, "Search"; `search=<simulations>`):
+    /// when set, with a learned model, the action-phase choice is a tree
+    /// search over turns (search.rs) with this many simulations beyond the
+    /// 1-ply evaluation of every candidate. Priors from `policy`, else uniform.
+    pub search: Option<usize>,
+    /// The search's exploration constant, in VP (`searchC`).
+    pub search_c: f64,
+    /// Rust only (engine-rs/TRAINING.md, "Lookahead"; `lookahead=<turns>`):
+    /// when set, with a learned model, the top `lookahead_top` candidates
+    /// are played forward over that many turns of the other players
+    /// (search.rs `look_ahead`), each choosing among `reply_k` moves.
+    pub lookahead: Option<usize>,
+    pub lookahead_top: usize,
+    pub reply_k: usize,
 }
 
 pub const DEFAULT_NETWORK: &str = "v4-td-large";
@@ -142,6 +156,11 @@ pub fn default_scorer() -> ScorerOptions {
         trade_margin: 0.002,
         trade_notes: true,
         net_cards: false,
+        search: None,
+        search_c: 1.0,
+        lookahead: None,
+        lookahead_top: 4,
+        reply_k: 2,
     }
 }
 
@@ -202,6 +221,8 @@ fn should_retreat(state: &GameState, id: PlayerId, key: SystemKey) -> bool {
 }
 
 include!("without_log.rs");
+
+mod search;
 
 /// A copy of the state to simulate on: reseeded dice, reshuffled decks, no log.
 pub fn reseeded(state: &GameState, salt: i32) -> GameState {
@@ -1036,6 +1057,11 @@ impl ScorerBot {
                 return offer;
             }
         }
+        if self.o.search.is_some() && self.o.learned.is_some() {
+            if let Some(action) = self.search_action(state, id) {
+                return action;
+            }
+        }
         let must_use_card = state.players[&id].strategy_cards.iter().any(|c| !c.exhausted);
         // Every candidate's end positions (several for a tactical action
         // with combat samples), valued in one batch.
@@ -1072,6 +1098,9 @@ impl ScorerBot {
                 let loss = self.reply_loss(candidates[i].end.as_ref().unwrap_or(state), id, 7919 * (n as i32 + 1));
                 candidates[i].score -= self.o.replies * loss;
             }
+        }
+        if let Some(turns) = self.o.lookahead.filter(|_| self.o.learned.is_some()) {
+            self.look_ahead(state, id, &mut candidates, turns);
         }
         let mut best: Option<usize> = None;
         for (i, c) in candidates.iter().enumerate() {

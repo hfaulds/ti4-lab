@@ -461,3 +461,48 @@ This looks like a selection bias. Every pick in its training games was the heuri
 - Its picks beat the heuristic's when the opponents are the same network picking by the heuristic, but lose to plain nC-008, by VP most clearly. So the gain does not carry over to the real opponent.
 - One round of exploration is not enough to undo the bias. `netCards` stays off.
 - Next, if pursued: several generations of self-play with `netCards=1,explorePicks=0.3`, so the network learns from its own picks and from random ones, gated against the heuristic-picking best.
+
+### Search (2026-12-16)
+
+Two ways of looking past the 1-ply choice, both in `engine/src/bots/scorer/search.rs`, both off by default. With them off the bot is unchanged: parity 69/69, scorer decisions 51,355 matched. `cargo run --release --example search_agree -- A B SEEDS FIRST` counts how often B's action-phase choice equals A's on A's positions.
+
+**Tree search over turns (`search=<simulations>`, `searchC`, priors from `policy=<model>`).**
+- A node is the start of some player's action-phase turn. Its edges are the 1-ply candidates, with policy-head priors.
+- An edge is simulated on its first visit. The game is then advanced with the bot's simulated choices to the next player's turn, which becomes a new node.
+- New nodes are valued for every seat, from the view of the player who moved, and each node's player maximises their own value (PUCT selection, max^n backup).
+- The root plays the candidate with the best mean value. Taking the most-visited one meant, at these budgets, taking the policy's favourite.
+- Against `nC-008` (100 seeds, `policy=polhead-020`):
+
+| Setting | Win diff per game | VP per seat | ms per decision |
+|---|---|---|---|
+| `search=0` (root only) | −0.08 ± 0.06 | −0.16 ± 0.10 | 6.9 |
+| `search=16,searchC=0.1` | −0.13 ± 0.07 | −0.39 ± 0.11 | 22.9 |
+| `search=16,searchC=0.3` | −0.15 ± 0.06 | −0.58 ± 0.11 | 23.8 |
+| `search=64,searchC=0.3` | −0.11 ± 0.06 | −0.59 ± 0.10 | 63.1 |
+
+- It is worse the more it searches. Each root candidate is first valued right after the move, and searched ones are then averaged with values after other players' turns, which are lower for me. So the more a move is explored, the worse it looks.
+- Even at the root alone, valuing after advancing differs from 1-ply in two ways:
+  - Passing is valued after passing. The 1-ply choice values it as the current position, which still has my turn in it.
+  - Other players' secondaries are resolved before valuing.
+
+**Fixed-depth lookahead (`lookahead=<turns>`, `lookaheadTop` 4, `replyK` 2).**
+- The top `lookaheadTop` candidates by 1-ply score are each played forward. My turn is resolved (secondaries, end of turn), then up to `turns` turns of the other players follow, within the round.
+- Each of those players takes the best, by its own value, of the policy head's top `replyK` moves.
+- A candidate's score is its 1-ply score plus the change in my value from my resolved turn to the end of the last turn. Only looked-ahead candidates are kept.
+- With 0 turns this is exactly the 1-ply choice: 178/178 decisions agreed.
+- A first version measured the change from the unresolved end of my move, and departed from 1-ply on strategic actions (29/44 agreed), so its results are left out.
+- Against `nC-008`, 200 seeds from 9,310,000:
+
+| Turns | Win diff per game | VP per seat | ms per decision |
+|---|---|---|---|
+| 1 | +0.045 ± 0.045 | −0.03 ± 0.07 | 10.5 |
+| 2 | −0.065 ± 0.045 | −0.16 ± 0.07 | 15.2 |
+| 5 | −0.075 ± 0.046 | −0.15 ± 0.08 | 26.4 |
+
+- One opponent turn is level or slightly ahead; more turns are worse.
+- The likely reason is noise. Each lookahead is one line of play with one roll of the dice, and the differences between candidates are a few hundredths of a VP. Each extra turn adds more variance than information.
+- Sequential gate, 1 turn vs `nC-008` (seeds 9,320,000+): rejected at 150 seeds, −0.067 ± 0.051 wins per game, −0.11 ± 0.08 VP. Pooled with the sweep's 200 seeds, it is level: about −0.00 wins per game. One turn of lookahead is no gain as built.
+- Next, if search is pursued: reduce the noise before adding depth.
+  - Common random numbers: the same dice for every candidate's lookahead.
+  - Several lookahead lines per candidate, averaged.
+  - Eventually, training the network on the search's own results (AlphaZero), so that it rates the positions the search reaches.

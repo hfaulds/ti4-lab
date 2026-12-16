@@ -137,7 +137,9 @@ const NUMERIC_OPTIONS: [&str; 22] = [
 /// `policyTopK=k` with `policy=<model>` simulates only the policy head's top
 /// k candidates of the action choice (ScorerOptions::policy_top_k).
 /// Unknown names and bad settings panic with the TypeScript's message.
-pub fn bot_named(name: &str) -> Box<dyn Bot> {
+/// The scorer bot a name describes (`scorer`, `scorer:<settings>`, or a
+/// preset), if it is one.
+pub fn scorer_bot(name: &str) -> Option<ScorerBot> {
     let mut name = name.to_string();
     let parts: Vec<&str> = name.split(':').collect();
     if let Some(p) = preset(parts[0]) {
@@ -219,7 +221,7 @@ pub fn bot_named(name: &str) -> Box<dyn Bot> {
                     "searchC" => o.search_c = value,
                     "lookahead" => o.lookahead = Some(value.max(0.0) as usize),
                     "lookaheadTop" => o.lookahead_top = value.max(1.0) as usize,
-                    "replyK" => o.reply_k = value.max(1.0) as usize,
+                    "replyK" => o.reply_k = value.max(0.0) as usize,
                     _ => unreachable!(),
                 }
             } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "planCosts" | "planResearch") {
@@ -251,16 +253,24 @@ pub fn bot_named(name: &str) -> Box<dyn Bot> {
         {
             panic!("policyTopK needs policy=<model>, or a learned model with a policy head.");
         }
-        return Box::new(ScorerBot::new(&name, &format!("The scorer with {overrides}."), options));
+        return Some(ScorerBot::new(&name, &format!("The scorer with {overrides}."), options));
     }
-    match name.as_str() {
-        "baseline" => Box::new(Baseline),
-        "passive" => Box::new(Passive),
-        "scorer" => Box::new(ScorerBot::new(
+    (name == "scorer").then(|| {
+        ScorerBot::new(
             "scorer",
             "Simulates each candidate action one step ahead and takes the best by a weighted value function.",
             default_scorer(),
-        )),
+        )
+    })
+}
+
+pub fn bot_named(name: &str) -> Box<dyn Bot> {
+    if let Some(bot) = scorer_bot(name) {
+        return Box::new(bot);
+    }
+    match name {
+        "baseline" => Box::new(Baseline),
+        "passive" => Box::new(Passive),
         _ => panic!("Unknown bot \"{name}\". Known bots: baseline, passive, scorer, or scorer:<setting>=<value>,..."),
     }
 }

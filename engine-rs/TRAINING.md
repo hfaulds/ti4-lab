@@ -506,3 +506,44 @@ Two ways of looking past the 1-ply choice, both in `engine/src/bots/scorer/searc
   - Common random numbers: the same dice for every candidate's lookahead.
   - Several lookahead lines per candidate, averaged.
   - Eventually, training the network on the search's own results (AlphaZero), so that it rates the positions the search reaches.
+
+**Where the lookahead's noise comes from** (`cargo run --release --example lookahead_noise -- BOT TURNS SEEDS FIRST`; nC-008 with `policy=polhead-020`, 220 positions, in VP).
+
+Randomness: the top 4 candidates' lookahead change under 8 reshuffles of dice and decks each.
+
+| | 1 turn | 2 turns |
+|---|---|---|
+| Spread across reshuffles of one candidate (SD) | 0.022 | 0.041 |
+| Spread between candidates' mean changes (SD) | 0.027 | 0.047 |
+| Gap between the best two candidates (median) | 0.065 | 0.067 |
+| One reshuffle picks a different move than the 8-mean | 6% | 11% |
+
+Randomness moves few choices (combat is rare, and the 1-ply choice already averages 4 combat samples).
+
+The opponent model, against 233 moves the bot actually made:
+
+| The bot's move | Policy's top-2 model picked it |
+|---|---|
+| Pass | 54/54 |
+| Strategic | 48/61 |
+| Tactical | 49/118 |
+| All | 65% |
+
+The bot's move was in the policy's top 2 68% of the time, and was its top move 47%. polhead-020 was trained on gen-020 games.
+
+**Full 1-ply opponents (`replyK=0`).** Each player in the lookahead makes the bot's own 1-ply choice: every candidate simulated and valued, the best taken. Against `nC-008`, the same 200 seeds as above:
+
+| Turns | Win diff per game | VP per seat | ms per decision |
+|---|---|---|---|
+| 1 | −0.015 ± 0.043 | −0.07 ± 0.07 | 16.5 |
+| 2 | −0.025 ± 0.045 | −0.07 ± 0.07 | 24.4 |
+
+The exact opponent model removes the harm of the second turn (VP −0.16 → −0.07), but gains nothing.
+
+**Why search is not paying here.**
+- The network is trained with TD targets on this bot's own games. So its value of a position already predicts, on average, its value after the other players' next turns played the same way.
+- Looking ahead over opponents' turns only re-derives that, except where the network is inconsistent with itself.
+- Search helps over a value network at the searcher's own later decisions, where it can find moves better than the current play. In a 6-player game, my next decision is five turns away.
+- So deeper play-time search is parked.
+- Strength has come from the network (the TD loop, discounting late wins), and more is likely to come from there: its size and encoding, more varied self-play, targets, or search used in training.
+- Search within my own turn (production, secondaries), where decisions follow each other and are made by simpler rules than the action choice, is still untried.

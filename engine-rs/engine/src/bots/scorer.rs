@@ -108,7 +108,8 @@ pub struct ScorerOptions {
     /// Rust only (engine-rs/TRAINING.md, "Lookahead"; `lookahead=<turns>`):
     /// when set, with a learned model, the top `lookahead_top` candidates
     /// are played forward over that many turns of the other players
-    /// (search.rs `look_ahead`), each choosing among `reply_k` moves.
+    /// (search.rs `look_ahead`), each choosing among the policy's top
+    /// `reply_k` moves, or with `reply_k` 0 making the full 1-ply choice.
     pub lookahead: Option<usize>,
     pub lookahead_top: usize,
     pub reply_k: usize,

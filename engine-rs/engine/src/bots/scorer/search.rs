@@ -370,6 +370,12 @@ impl ScorerBot {
         let resolved = s.clone();
         for _ in 0..turns {
             let Some(q) = next.filter(|&q| q != me) else { break };
+            if self.o.reply_k == 0 {
+                let Some(end) = self.one_ply_move(&s, q) else { break };
+                let Some(a) = self.advance_until(&end, true) else { break };
+                (s, next) = a;
+                continue;
+            }
             let mut edges = self.edges_of(&s, q);
             edges.sort_by(|a, b| b.prior.total_cmp(&a.prior));
             edges.truncate(self.o.reply_k.max(1));
@@ -391,5 +397,94 @@ impl ScorerBot {
             (s, next) = options.swap_remove(best);
         }
         (resolved, s)
+    }
+
+    /// The end of `id`'s move as the 1-ply choice makes it (`reply_k` 0): every
+    /// candidate simulated and valued, passing valued as the position now.
+    fn one_ply_move(&self, state: &GameState, id: PlayerId) -> Option<GameState> {
+        let must_use_card = state.players[&id].strategy_cards.iter().any(|c| !c.exhausted);
+        let pending = self.action_candidates(state, id);
+        let mut all: Vec<&GameState> = Vec::new();
+        if !must_use_card {
+            all.push(state);
+        }
+        all.extend(pending.iter().flat_map(|(_, ends)| ends.iter()));
+        let mut scores = self.values(&all, id).into_iter();
+        let mut best: Option<(f64, Option<usize>)> = None;
+        if !must_use_card {
+            best = Some((scores.next().unwrap(), None));
+        }
+        for (i, (_, ends)) in pending.iter().enumerate() {
+            let own: Vec<f64> = scores.by_ref().take(ends.len()).collect();
+            let score = mean_score(&own);
+            if best.as_ref().is_none_or(|b| score > b.0) {
+                best = Some((score, Some(i)));
+            }
+        }
+        match best? {
+            (_, None) => apply_action(state, id, &GameAction::Pass).ok(),
+            (_, Some(i)) => pending.into_iter().nth(i).map(|(_, mut ends)| ends.swap_remove(0)),
+        }
+    }
+
+    /// Measurement (examples/lookahead_noise.rs): the top `top` candidates
+    /// by 1-ply score (first combat sample), each with its 1-ply score and
+    /// its lookahead change over `turns` turns for each salt (the start of
+    /// the lookahead reseeded: dice and decks).
+    pub fn lookahead_samples(&self, state: &GameState, id: PlayerId, turns: usize, top: usize, salts: &[i32])
+        -> Vec<(GameAction, f64, Vec<f64>)> {
+        let vp = self.o.weights.vp;
+        let mut cands: Vec<(GameAction, GameState, f64)> = Vec::new();
+        for e in self.edges_of(state, id) {
+            let Some(mut ends) = self.edge_ends(state, id, &e) else { continue };
+            if ends.is_empty() {
+                continue;
+            }
+            let end = ends.swap_remove(0);
+            let score = if matches!(e.action, GameAction::Pass) { self.values(&[state], id)[0] } else { self.values(&[&end], id)[0] };
+            cands.push((e.action, end, score / vp));
+        }
+        cands.sort_by(|a, b| b.2.total_cmp(&a.2));
+        cands.truncate(top);
+        cands
+            .into_iter()
+            .map(|(action, start, score)| {
+                let deltas = salts
+                    .iter()
+                    .map(|&salt| {
+                        let (resolved, end) = self.play_replies(&reseeded(&start, salt), id, turns);
+                        let v = self.values(&[&resolved, &end], id);
+                        (v[1] - v[0]) / vp
+                    })
+                    .collect();
+                (action, score, deltas)
+            })
+            .collect()
+    }
+
+    /// Measurement: the lookahead's model of `id`'s move at the start of its
+    /// turn (the best by its own value of the policy's top `reply_k`), and
+    /// the policy's top `reply_k` moves in order.
+    pub fn reply_model(&self, state: &GameState, id: PlayerId) -> (Option<GameAction>, Vec<GameAction>) {
+        let mut edges = self.edges_of(state, id);
+        edges.sort_by(|a, b| b.prior.total_cmp(&a.prior));
+        edges.truncate(self.o.reply_k.max(1));
+        let mut options: Vec<(GameAction, GameState)> = Vec::new();
+        for e in &edges {
+            let Some(mut ends) = self.edge_ends(state, id, e) else { continue };
+            if ends.is_empty() {
+                continue;
+            }
+            if let Some((s, _)) = self.advance_until(&ends.swap_remove(0), true) {
+                options.push((e.action.clone(), s));
+            }
+        }
+        let top: Vec<GameAction> = edges.iter().map(|e| e.action.clone()).collect();
+        if options.is_empty() {
+            return (None, top);
+        }
+        let values = self.values(&options.iter().map(|(_, s)| s).collect::<Vec<_>>(), id);
+        let best = (0..options.len()).max_by(|&a, &b| values[a].total_cmp(&values[b])).unwrap();
+        (Some(options.swap_remove(best).0), top)
     }
 }

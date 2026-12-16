@@ -16,6 +16,7 @@
     "test": "vitest",
     "arena": "tsx ./app/game/arena/cli.ts",
     "arena:save": "tsx --env-file=.env ./app/game/arena/save.ts",
+    "arena:import": "tsx --env-file=.env ./app/game/arena/import.ts",
     "net:selfplay": "tsx ./app/game/bots/net/selfplay.ts",
     "net:train": "tsx ./app/game/bots/net/train.ts",
     "cards:record": "tsx ./app/game/bots/cards/record.ts",

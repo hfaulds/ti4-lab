@@ -3,6 +3,11 @@
 //!   cargo run --release --bin arena -- --bots scorer,baseline --seeds 10 [--first-seed 1]
 //!       [--fixed] [--factions all|test] [--threads N]
 //!   cargo run --release --bin arena -- --check traces/base [--only 1-0]
+//!   cargo run --release --bin arena -- --bots a,b --first-seed 3 --record game.jsonl
+//!
+//! --record plays one game (rotation 0, bots seated in order, repeating to fill
+//! the six seats) and writes its start and every move, for
+//! `yarn arena:import game.jsonl` to save into the app.
 //!
 //! Factions default to "all" (as recordTraces.ts plays). With --check, each
 //! trace's seed, rotation and lineup are replayed from scratch and every move,
@@ -17,7 +22,7 @@ use std::time::Instant;
 use serde_json::Value;
 use ti4_engine::actions::GameAction;
 use ti4_engine::arena::arena::{
-    initial_state, play_game, schedule, ArenaOptions, FactionPool, GameJob, GameResult, MapPool, DEFAULT_OPTIONS,
+    factions_for, initial_state, play_game, schedule, ArenaOptions, FactionPool, GameJob, GameResult, MapPool, DEFAULT_OPTIONS,
 };
 use ti4_engine::canon::digest;
 use ti4_engine::state::{GameState, PlayerId};
@@ -184,6 +189,7 @@ fn main() {
     let mut only: Option<String> = None;
     let mut out: Option<PathBuf> = None;
     let mut quiet = false;
+    let mut record: Option<PathBuf> = None;
     let mut i = 0;
     let value = |i: usize| args.get(i + 1).cloned().unwrap_or_else(|| panic!("{} needs a value", args[i]));
     while i < args.len() {
@@ -195,6 +201,7 @@ fn main() {
             "--check" => check = Some(PathBuf::from(value(i))),
             "--only" => only = Some(value(i)),
             "--out" => out = Some(PathBuf::from(value(i))),
+            "--record" => record = Some(PathBuf::from(value(i))),
             "--quiet" => {
                 quiet = true;
                 i += 1;
@@ -243,6 +250,27 @@ fn main() {
     }
 
     let names = split_bots(&bots);
+    if let Some(path) = record {
+        let seats = factions_for(first, options.factions).len();
+        let job = GameJob { seed: first, rotation: 0, lineup: (0..seats).map(|s| names[s % names.len()].clone()).collect() };
+        let header = serde_json::json!({
+            "seed": job.seed, "lineup": job.lineup, "victoryPoints": options.victory_points,
+            "factions": if options.factions == FactionPool::Test { "test" } else { "all" },
+            "maps": if options.maps == MapPool::Fixed { "fixed" } else { "drafted" },
+        });
+        let mut lines = vec![header.to_string()];
+        let mut observe = |_: &GameState, _: usize, player: PlayerId, action: &GameAction| {
+            lines.push(serde_json::json!({"p": player, "a": action}).to_string());
+        };
+        let r = play_game(&job, &options, Some(&mut observe));
+        fs::write(&path, lines.join("\n") + "\n").expect("write --record");
+        println!("seed {}: {} after {} rounds, {} moves ({:.1}s)", first, r.end_reason.as_str(), r.rounds, r.moves, r.ms / 1000.0);
+        for s in &r.seats {
+            println!("  seat {} {:?} {} {} VP{}", s.seat, s.faction, s.bot, s.vp, if s.won { "  winner" } else { "" });
+        }
+        println!("recorded to {}", path.display());
+        return;
+    }
     let seed_list: Vec<i32> = (0..seeds as i32).map(|k| first + k).collect();
     let jobs = schedule(&names, &seed_list);
     println!("{} games on {threads} threads", jobs.len());

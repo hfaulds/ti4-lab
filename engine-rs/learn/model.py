@@ -4,9 +4,11 @@ softmax are used so the Rust side (engine/src/learn/net.rs) can reproduce it."""
 import torch
 from torch import nn
 
-D = 64  # embedding width
+D = 64  # default embedding width
 SEATS = 6
-ROUNDS = 3  # message-passing rounds
+ROUNDS = 3  # default message-passing rounds
+H1, H2 = 256, 128  # default trunk widths
+SIZES = ("d", "rounds", "h1", "h2")
 
 
 def mlp(sizes):
@@ -19,11 +21,16 @@ def mlp(sizes):
 
 
 class ValueNet(nn.Module):
-    def __init__(self, f_sys, f_pl, f_obj, f_g, own_proj, dropout=0.0, f_cand=None, policy_hidden=(128, 64)):
+    def __init__(self, f_sys, f_pl, f_obj, f_g, own_proj, dropout=0.0, f_cand=None, policy_hidden=(128, 64),
+                 d=D, rounds=ROUNDS, h1=H1, h2=H2):
         """own_proj: [f_sys, 6] 0/1 matrix selecting, per seat, the system
-        columns that mean "seat k is present here" (see ARCH.md)."""
+        columns that mean "seat k is present here" (see ARCH.md). d, rounds,
+        h1, h2: embedding width, message-passing rounds, trunk widths (saved
+        in the sidecar's dims; the Rust side reads them, defaulting to 64, 3,
+        256, 128)."""
         super().__init__()
-        self.dims = dict(f_sys=f_sys, f_pl=f_pl, f_obj=f_obj, f_g=f_g)
+        self.dims = dict(f_sys=f_sys, f_pl=f_pl, f_obj=f_obj, f_g=f_g, d=d, rounds=rounds, h1=h1, h2=h2)
+        D = d
         # Input normalisation x' = (x - shift) * scale, set from data.
         for name, f in (("sys", f_sys), ("pl", f_pl), ("obj", f_obj), ("g", f_g)):
             self.register_buffer(f"norm_{name}_shift", torch.zeros(f))
@@ -32,14 +39,14 @@ class ValueNet(nn.Module):
         self.sys_embed = nn.Linear(f_sys, D)
         self.pl_embed = nn.Linear(f_pl, D)
         self.obj_embed = nn.Linear(f_obj, D)
-        self.mp = nn.ModuleList([mlp([2 * D, D, D]) for _ in range(ROUNDS)])
+        self.mp = nn.ModuleList([mlp([2 * D, D, D]) for _ in range(rounds)])
         trunk_in = D + SEATS * D + SEATS * D + D + f_g
         # Dropout is training-only (identity at inference), so the export and
         # ARCH.md don't see it; the export renames trunk.1/trunk.4 to l1/l2.
-        self.trunk = nn.Sequential(nn.Dropout(dropout), nn.Linear(trunk_in, 256), nn.ReLU(), nn.Dropout(dropout),
-                                   nn.Linear(256, 128), nn.ReLU())
-        self.value_head = nn.Linear(128, SEATS)
-        self.vp_head = nn.Linear(128, SEATS)
+        self.trunk = nn.Sequential(nn.Dropout(dropout), nn.Linear(trunk_in, h1), nn.ReLU(), nn.Dropout(dropout),
+                                   nn.Linear(h1, h2), nn.ReLU())
+        self.value_head = nn.Linear(h2, SEATS)
+        self.vp_head = nn.Linear(h2, SEATS)
         if f_cand:
             # Policy head (ARCH.md, "Policy head"): one logit per candidate
             # from [trunk output t (128), target system's embedding h (64),
@@ -47,7 +54,7 @@ class ValueNet(nn.Module):
             self.dims["f_cand"] = f_cand
             self.register_buffer("norm_cand_shift", torch.zeros(f_cand))
             self.register_buffer("norm_cand_scale", torch.ones(f_cand))
-            self.policy = mlp([128 + D + f_cand, *policy_hidden, 1])
+            self.policy = mlp([h2 + D + f_cand, *policy_hidden, 1])
 
     def forward(self, systems, system_mask, edges, edge_mask, players, objectives, objective_mask, glob):
         """Returns (value [B,6] summing to 1, vp [B,6] in VP / 10)."""
@@ -113,7 +120,7 @@ def export_tensors(model):
     out = {}
     for k, v in model.state_dict().items():
         name = k.replace("trunk.1.", "trunk.l1.").replace("trunk.4.", "trunk.l2.")
-        for r in range(ROUNDS):
+        for r in range(model.dims["rounds"]):
             name = name.replace(f"mp.{r}.0.", f"mp.{r}.l1.").replace(f"mp.{r}.2.", f"mp.{r}.l2.")
         for i, l in ((0, 1), (2, 2), (4, 3)):
             name = name.replace(f"policy.{i}.", f"policy.l{l}.")

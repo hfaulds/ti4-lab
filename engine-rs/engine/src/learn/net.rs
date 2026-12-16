@@ -17,11 +17,12 @@ use crate::learn::encode::{schema, Encoded, E_MAX, O_MAX, P_MAX, S_MAX, VERSION}
 use crate::learn::shard::Batch;
 
 /// Embedding width.
-const D: usize = 64;
+/// Default sizes, for sidecars that don't give `dims.d`, `rounds`, `h1`, `h2`.
+const DEFAULT_D: usize = 64;
 const SEATS: usize = 6;
-const ROUNDS: usize = 3;
-const H1: usize = 256;
-const H2: usize = 128;
+const DEFAULT_ROUNDS: usize = 3;
+const DEFAULT_H1: usize = 256;
+const DEFAULT_H2: usize = 128;
 
 /// Where train.py exports models, relative to this crate.
 pub const MODELS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../learn/models");
@@ -157,6 +158,11 @@ pub struct ValueNet {
     pub f_pl: usize,
     pub f_obj: usize,
     pub f_g: usize,
+    /// Embedding width, message-passing rounds, trunk widths.
+    d: usize,
+    rounds: usize,
+    h1: usize,
+    h2: usize,
     norm_sys: Norm,
     norm_pl: Norm,
     norm_obj: Norm,
@@ -238,8 +244,16 @@ impl ValueNet {
             .filter(|&(c, k)| own[c * SEATS + k] != 0.0)
             .map(|(c, k)| (c, k, own[c * SEATS + k]))
             .collect();
+        let size = |k: &str, default: usize| meta["dims"][k].as_u64().map_or(default, |v| v as usize);
+        #[allow(non_snake_case)]
+        let (D, ROUNDS, H1, H2) =
+            (size("d", DEFAULT_D), size("rounds", DEFAULT_ROUNDS), size("h1", DEFAULT_H1), size("h2", DEFAULT_H2));
         let trunk_in = D + SEATS * D + SEATS * D + D + f_g;
         Ok(ValueNet {
+            d: D,
+            rounds: ROUNDS,
+            h1: H1,
+            h2: H2,
             name: path.file_stem().unwrap().to_string_lossy().trim_end_matches(".safetensors").to_string(),
             f_sys,
             f_pl,
@@ -299,6 +313,8 @@ impl ValueNet {
     /// The forward pass, keeping the trunk's output and the system
     /// embeddings for the policy head.
     fn forward(&self, xs: &[Inputs]) -> Forward {
+        #[allow(non_snake_case)]
+        let (D, ROUNDS, H1, H2) = (self.d, self.rounds, self.h1, self.h2);
         let n = xs.len();
         if n == 0 {
             return Forward::default();
@@ -539,6 +555,8 @@ impl ValueNet {
             return Vec::new();
         }
         let fw = self.forward(&[x]);
+        #[allow(non_snake_case)]
+        let (D, H2) = (self.d, self.h2);
         let width = H2 + D + p.f_cand;
         let mut inp = vec![0f32; c * width];
         for (i, &sys) in systems.iter().enumerate() {

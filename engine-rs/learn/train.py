@@ -14,7 +14,7 @@ import torch.nn.functional as F
 from safetensors.torch import save_file
 
 from data import HERE, INPUTS, Window
-from model import ValueNet, export_tensors
+from model import SIZES, ValueNet, export_tensors
 
 
 
@@ -111,12 +111,18 @@ def main():
                     help="late wins count for less: result moves toward an even split by this factor per round past --win-round")
     ap.add_argument("--win-round", type=int, default=6)
     ap.add_argument("--eval-every", type=int, default=0, help="also validate every N batches")
+    ap.add_argument("--val-keep", type=float, default=0.1,
+                    help="share of validation games' positions kept for validation (lower it for large windows: memory)")
+    ap.add_argument("--width", type=int, help="embedding width d (default 64, or --init's)")
+    ap.add_argument("--rounds", type=int, help="message-passing rounds (default 3, or --init's)")
+    ap.add_argument("--h1", type=int, help="first trunk layer (default 256, or --init's)")
+    ap.add_argument("--h2", type=int, help="second trunk layer (default 128, or --init's)")
     a = ap.parse_args()
 
     dev = device()
     t0 = time.time()
     win = Window(a.data, target=a.target, lam=a.lam, value_temp=a.value_temp, max_shards=a.max_shards,
-                 win_discount=a.win_discount, win_round=a.win_round)
+                 win_discount=a.win_discount, win_round=a.win_round, val_keep=a.val_keep)
     n_val = int(win.is_val.sum())
     print(f"indexed {win.n} positions in {len(win.paths)} shards ({win.n - n_val} train, {n_val} val games' "
           f"positions, {len(win.val['target'])} val sampled; systems<={win.s_cap}, edges<={win.e_cap}) "
@@ -125,7 +131,16 @@ def main():
     schema = load_schema(a.schema)
     dims = {k: win.val[x].shape[-1] for k, x in (("f_sys", "systems"), ("f_pl", "players"),
                                                    ("f_obj", "objectives"), ("f_g", "global"))}
-    model = ValueNet(**dims, own_proj=own_proj_from_schema(schema), dropout=a.dropout)
+    sizes = {}
+    if a.init:
+        side = os.path.splitext(a.init)[0] + ".json"
+        if os.path.exists(side):
+            sizes = {k: v for k, v in json.load(open(side))["dims"].items() if k in SIZES}
+    for k, v in (("d", a.width), ("rounds", a.rounds), ("h1", a.h1), ("h2", a.h2)):
+        if v:
+            sizes[k] = v
+    model = ValueNet(**dims, own_proj=own_proj_from_schema(schema), dropout=a.dropout, **sizes)
+    print(f"sizes {model.dims}; {sum(p.numel() for p in model.parameters())} parameters", flush=True)
     if a.init:
         model.load_state_dict(torch.load(a.init)["model"])
     else:

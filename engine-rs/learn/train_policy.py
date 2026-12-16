@@ -24,7 +24,7 @@ import torch.nn.functional as F
 from safetensors.torch import save_file
 
 from data import HERE, INPUTS, Window
-from model import ValueNet, export_tensors
+from model import SIZES, ValueNet, export_tensors
 from policy_data import PolicyWindow, soft_target
 from train import device, evaluate, load_schema, own_proj_from_schema
 
@@ -122,7 +122,9 @@ def main():
     f_cand = pwin.val["cand"].shape[-1]
     dims = {k: pwin.val[x].shape[-1] for k, x in (("f_sys", "systems"), ("f_pl", "players"),
                                                     ("f_obj", "objectives"), ("f_g", "global"))}
-    model = ValueNet(**dims, own_proj=own_proj_from_schema(schema), dropout=a.dropout, f_cand=f_cand)
+    init_dims = json.load(open(os.path.join(HERE, "models", f"{a.init}.json")))["dims"]
+    sizes = {k: v for k, v in init_dims.items() if k in SIZES}
+    model = ValueNet(**dims, own_proj=own_proj_from_schema(schema), dropout=a.dropout, f_cand=f_cand, **sizes)
     missing, unexpected = model.load_state_dict(torch.load(os.path.join(HERE, "models", f"{a.init}.pt"))["model"],
                                                 strict=False)
     assert not unexpected and all(k.startswith("policy.") or k.startswith("norm_cand") for k in missing), missing

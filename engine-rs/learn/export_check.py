@@ -21,13 +21,14 @@ import torch
 from safetensors.torch import load_file, save_file
 
 from data import HERE, INPUTS, load_shard
-from model import ValueNet, export_tensors
+from model import SIZES, ValueNet, export_tensors
 
 
 def load_exported(name):
     w = load_file(os.path.join(HERE, "models", f"{name}.safetensors"))
     dims = json.load(open(os.path.join(HERE, "models", f"{name}.json")))["dims"]
-    model = ValueNet(dims["f_sys"], dims["f_pl"], dims["f_obj"], dims["f_g"], w["own_proj"], f_cand=dims.get("f_cand"))
+    model = ValueNet(dims["f_sys"], dims["f_pl"], dims["f_obj"], dims["f_g"], w["own_proj"], f_cand=dims.get("f_cand"),
+                     **{k: dims[k] for k in SIZES if k in dims})
     names = export_tensors(model).keys()  # export name order == state_dict order
     model.load_state_dict(dict(zip(model.state_dict().keys(), (w[n] for n in names))))
     return model.eval()
@@ -51,7 +52,8 @@ def spec_forward(w, systems, sm, edges, em, players, objectives, om, glob):
             A[j, i] += 1
     A = np.minimum(A, 1) * m[:, None] * m[None, :]
     deg = np.maximum(A.sum(1), 1)[:, None]
-    for r in range(3):
+    rounds = sum(1 for k in w if k.startswith("mp.") and k.endswith(".l1.weight"))
+    for r in range(rounds):
         nb = (A @ h) / deg
         h = h + lin(f"mp.{r}.l2", relu(lin(f"mp.{r}.l1", np.concatenate([h, nb], -1))))
     sys_mean = (m[:, None] * h).sum(0) / max(m.sum(), 1)

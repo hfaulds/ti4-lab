@@ -25,10 +25,12 @@ fn model(name: &str) -> Option<ValueNet> {
     Some(ValueNet::load(&path).unwrap())
 }
 
+/// The model is `$VALUE_MODEL`, default `dev`.
 #[test]
 fn matches_pytorch() {
-    let Some(net) = model("dev") else { return };
-    let check_path = format!("{MODELS_DIR}/dev.check.safetensors");
+    let name = std::env::var("VALUE_MODEL").unwrap_or_else(|_| "dev".into());
+    let Some(net) = model(&name) else { return };
+    let check_path = format!("{MODELS_DIR}/{name}.check.safetensors");
     let Ok(bytes) = std::fs::read(&check_path) else {
         eprintln!("skipped: no {check_path}");
         return;

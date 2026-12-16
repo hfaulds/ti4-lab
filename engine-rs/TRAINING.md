@@ -406,3 +406,28 @@ Confirmation on another 400 seeds (9,950,000+): `nC-008` vs `gen-029` +0.037 ± 
 - **B (more data):** nothing passed, and the gates got worse as the window grew (gen 5: −0.19, −0.67 VP). Since nothing was kept, all of B's data came from gen-029's own play, so each generation trained longer on the same policy's games, from the same start. More steps at lr 1e-4 seem to pull the network away from gen-029 rather than past it. This is a guess, not tested. More games per generation is not, on its own, a lever.
 - **C (faster wins):** the only run that moved, about +0.07 wins per game over gen-029 across 1,600 games (3σ). It does not, though, win sooner. Its wins against gen-029 end at a mean round of 7.2–7.3, with 18–20% won by round 6; gen-029's are 7.2–7.3 and 22–24%. The gain more likely comes from the discount shrinking the noisy late-game part of the target (long games are decided by many later moves) than from a faster style. Against `scorer` it does win faster: 29% of its wins by round 6, vs 20% for `scorer`.
 - Next: keep `--win-discount 0.85` as the default for later loops. The gate is the bottleneck: at 150 seeds its ±0.05 noise is as big as the gains, so two of four "kept" networks were noise. A sequential gate (keep playing until the result is clear) is the next fix, before strategy cards through the network.
+
+### Sequential gate (2026-12-16)
+
+`learn/gate.py`, used by `loop2.py` and runnable on its own. It replaces the fixed 150-seed gate, which kept a network when it was ahead on VP per seat and not behind on wins.
+- Paired games are played in batches of 50 seeds.
+- After each batch, a sequential probability ratio test on the win difference per game (normal approximation, sample variance) weighs H0 "no better" against H1 "+0.05 better". α = 0.05 and β = 0.2.
+- It decides at the first boundary, from 100 seeds on. At 800 seeds without a decision, it rejects.
+- A network that passes is then tried at netShare + 0.1, and kept at that weight if it passes there too.
+
+Simulated by resampling the per-seed results of the 800 seeds where `nC-008` played `gen-029`, shifted to each true difference:
+
+| True win diff per game | Old gate kept | Sequential gate kept | Mean seeds |
+|---|---|---|---|
+| −0.05 | | 0.00 | 233 |
+| 0.00 | 0.44 | 0.02 | 469 |
+| +0.03 | | 0.20 | 617 |
+| +0.05 | 0.81 | 0.49 | 613 |
+| +0.07 | 0.90 | 0.78 | 520 |
+| +0.10 | | 0.97 | 371 |
+
+The old gate kept almost half of the networks that were no better, which explains the noise in the earlier loops' kept generations. The new gate costs about 5–7 minutes a generation instead of 2, on 10 threads.
+
+Live checks on fresh seeds:
+- `nC-008` vs `gen-029` was accepted at 400 seeds: +0.087 ± 0.033.
+- `nA-007` vs `gen-029` was rejected at the 800-seed cap: +0.033 ± 0.023, VP +0.11 ± 0.04.

@@ -1,6 +1,11 @@
-"""loop2: loop.py, plus the learned value's weight (netShare) can grow: each
-generation's gate also tries the new network at netShare + --share-step, and keeps
-whichever of the two candidates is ahead of the best by more VP per seat.
+"""loop2: loop.py, plus the learned value's weight (netShare) can grow: a new
+network that passes the gate is also tried at netShare + --share-step, and kept
+at the higher weight if it passes there too.
+
+The gate is sequential (gate.py): paired games in batches of 50 seeds until a
+test on the win difference per game decides, at most --gate-max-seeds. A
+network no better than the best is kept about 2% of the time, one better by
+0.07 wins per game about 78% (the fixed 150-seed gate kept 44% and 90%).
 
 Expert-iteration loop (TRAINING.md "Loop"): self-play with the best network,
 train the next network on a replay window, gate it against the best, repeat
@@ -14,8 +19,8 @@ Each generation g:
                   last `--window` generations), starting from the best
                   network's weights.
   3. scale      — measure learnedScale for the new network (`learned scale`).
-  4. gate       — paired arena games, new against best; kept only if it is
-                  ahead on VP per seat and not behind on wins.
+  4. gate       — paired arena games, new against best, until the sequential
+                  test accepts or rejects it.
   5. track      — a kept network also plays the old model (plain `scorer`).
 
 Everything is appended to learn/loop.jsonl (one line per generation) and
@@ -31,6 +36,8 @@ import re
 import subprocess
 import sys
 import time
+
+from gate import sprt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # engine-rs
@@ -100,7 +107,8 @@ ap.add_argument("--prefix", default="gen", help="names of generations' data and 
 ap.add_argument("--win-discount", type=float, default=1.0)
 ap.add_argument("--base", nargs="*", default=["learn/data/warm-sparse"], help="always in the replay window")
 ap.add_argument("--window", type=int, default=4, help="generations in the replay window")
-ap.add_argument("--gate-seeds", type=int, default=150)
+ap.add_argument("--gate-delta", type=float, default=0.05, help="win diff per game the gate tests for")
+ap.add_argument("--gate-max-seeds", type=int, default=800)
 ap.add_argument("--track-seeds", type=int, default=150)
 ap.add_argument("--lr", type=float, default=1e-4)
 ap.add_argument("--threads", type=int, default=10)
@@ -138,22 +146,23 @@ while True:
         # 3. scale
         scale = measure_scale(name)
         rec["scale"] = scale
-        # 4. gate: the new network at the current share, and at share + step
-        rec["gate"] = arena(bot(name, scale, share), bot(best, best_scale, share), ARGS.gate_seeds,
-                            5_000_000 + g * 1_000, os.path.join(HERE, f"logs/{name}.gate.jsonl"))
-        options = [(rec["gate"], share)]
-        up = round(min(share + ARGS.share_step, ARGS.share_max), 3)
-        if up > share:
-            rec["gate_up"] = arena(bot(name, scale, up), bot(best, best_scale, share), ARGS.gate_seeds,
-                                   5_500_000 + g * 1_000, os.path.join(HERE, f"logs/{name}.gate-up.jsonl"))
-            rec["share_up"] = up
-            options.append((rec["gate_up"], up))
-        passed = [(r, s_) for r, s_ in options if r["vp"] > 0 and r["win"] > -0.02]
-        kept = bool(passed)
+        # 4. gate: the new network at the current share; if it passes, also at share + step
+        def gate(new_share, first_seed, tag):
+            log(f"gate {name} at netShare {new_share} against {best}")
+            return sprt(bot(name, scale, new_share), bot(best, best_scale, share), first_seed,
+                        os.path.join(HERE, f"logs/{name}.{tag}.jsonl"), delta=ARGS.gate_delta,
+                        max_seeds=ARGS.gate_max_seeds, threads=ARGS.threads, log=log)
+        rec["gate"] = gate(share, 5_000_000 + g * 1_000, "gate")
+        kept = rec["gate"]["accept"]
         rec["kept"] = kept
         if kept:
-            r, share = max(passed, key=lambda o: o[0]["vp"])
+            up = round(min(share + ARGS.share_step, ARGS.share_max), 3)
+            if up > share:
+                rec["gate_up"] = gate(up, 5_500_000 + g * 1_000, "gate-up")
+                rec["share_up"] = up
             best, best_scale = name, scale
+            if rec.get("gate_up", {}).get("accept"):
+                share = up
             # 5. track against the old model
             rec["vs_old"] = arena(bot(best, best_scale, share), "scorer", ARGS.track_seeds,
                                   6_000_000 + g * 1_000, os.path.join(HERE, f"logs/{name}.old.jsonl"))

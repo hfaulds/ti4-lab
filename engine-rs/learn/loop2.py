@@ -85,6 +85,11 @@ def arena(a, b, seeds, first_seed, out):
     return {"win": w, "win_se": wse, "vp": v, "vp_se": vse}
 
 
+def tied_ahead(r):
+    """A gate that ran to the seed cap without a decision but finished ahead on both wins and VP."""
+    return r["decision"] == "reject (max seeds)" and r["win"] > 0 and r["vp"] > 0
+
+
 def deadline(spec):
     now = dt.datetime.now()
     h, m = map(int, spec.split(":"))
@@ -116,6 +121,8 @@ ap.add_argument("--track-bot", default="scorer", help="what a kept network is tr
 ap.add_argument("--threads", type=int, default=10)
 ap.add_argument("--teacher", help="also distil each generation from this model (train.py --teacher)")
 ap.add_argument("--teacher-weight", type=float, default=0.5)
+ap.add_argument("--keep-ties", action="store_true",
+                help="also keep a network whose gate runs to the seed cap ahead on both wins and VP")
 ap.add_argument("--cands", type=float, default=0.0,
                 help="also record this share of action choices' candidates in self-play (FORMAT.md, \"Candidate shards\")")
 ARGS = ap.parse_args()
@@ -161,7 +168,7 @@ while True:
                         os.path.join(HERE, f"logs/{name}.{tag}.jsonl"), delta=ARGS.gate_delta,
                         max_seeds=ARGS.gate_max_seeds, threads=ARGS.threads, log=log)
         rec["gate"] = gate(share, 5_000_000 + g * 1_000, "gate")
-        kept = rec["gate"]["accept"]
+        kept = rec["gate"]["accept"] or (ARGS.keep_ties and tied_ahead(rec["gate"]))
         rec["kept"] = kept
         if kept:
             up = round(min(share + ARGS.share_step, ARGS.share_max), 3)

@@ -19,6 +19,7 @@ use crate::bots::plans::{
 use crate::bots::value::{closing_card_bonus, evaluate, unit_worth, Weights, DEFAULT_WEIGHTS};
 use crate::learn::encode::{encode_with, Encoded, Shared};
 use crate::learn::net::{Inputs, ValueNet};
+use crate::learn::cands;
 use crate::learn::policy;
 use crate::data::{is_ship, objectives_by_id, ObjectivePhase};
 use crate::engine::agenda::agenda_outcomes;
@@ -1075,7 +1076,20 @@ impl ScorerBot {
             all.push(state);
         }
         all.extend(pending.iter().flat_map(|(_, ends)| ends.iter()));
-        let mut scores = self.values(&all, id).into_iter();
+        let all_scores = self.values(&all, id);
+        // Self-play: a sample of decisions records every candidate's ends (cands.rs).
+        let cand_rows = (self.o.learned.is_some() && self.o.policy_top_k == 0 && cands::sample()).then(|| {
+            let mut owner: Vec<i32> = Vec::with_capacity(all.len());
+            if !must_use_card {
+                owner.push(0);
+            }
+            let first = owner.len() as i32;
+            for (i, (_, ends)) in pending.iter().enumerate() {
+                owner.extend(std::iter::repeat_n(first + i as i32, ends.len()));
+            }
+            self.candidate_rows(&all, &all_scores, &owner, id)
+        });
+        let mut scores = all_scores.into_iter();
         let mut candidates: Vec<Candidate> = Vec::new();
         if !must_use_card {
             candidates.push(Candidate { action: GameAction::Pass, score: scores.next().unwrap(), end: None });
@@ -1120,8 +1134,49 @@ impl ScorerBot {
             if candidates.len() >= 2 && self.o.learned.is_some() && self.o.policy_top_k == 0 && policy::recording() {
                 self.record_decision(state, id, &candidates, chosen, best);
             }
+            if let Some(rows) = cand_rows.filter(|_| candidates.len() >= 2) {
+                let vp = self.o.weights.vp.abs().max(1e-9);
+                cands::record(cands::Decision {
+                    seat: id,
+                    round: state.round,
+                    ply: 0,
+                    rows,
+                    cand_scores: candidates.iter().map(|c| (c.score / vp) as f32).collect(),
+                    chosen: chosen as i32,
+                    best: best as i32,
+                });
+            }
         }
         chosen.map(|i| candidates.swap_remove(i).action).or_else(|| baseline_for(state, id)).unwrap_or(GameAction::Pass)
+    }
+
+    /// Candidate rows for `cands.rs`: each end position encoded for `id`,
+    /// with the network's shares, `evaluate` and the blended score (in VP).
+    /// `owner[k]` is the candidate index of `ends[k]`.
+    fn candidate_rows(&self, ends: &[&GameState], scores: &[f64], owner: &[i32], id: PlayerId) -> Vec<cands::Row> {
+        let net = self.o.learned.as_ref().expect("a learned network");
+        let encoded: Vec<Encoded> = ends
+            .iter()
+            .map(|s| {
+                let mut e = Encoded::new();
+                encode_with(s, id, &Shared::new(s), &mut e);
+                e
+            })
+            .collect();
+        let outputs = net.evaluate_batch(&encoded.iter().map(Inputs::from).collect::<Vec<_>>());
+        let vp = self.o.weights.vp.abs().max(1e-9);
+        encoded
+            .into_iter()
+            .zip(outputs)
+            .enumerate()
+            .map(|(k, (encoded, out))| cands::Row {
+                encoded,
+                cand: owner[k],
+                value: out.value,
+                evaluate: evaluate(ends[k], id, &self.o.weights) as f32,
+                score: (scores[k] / vp) as f32,
+            })
+            .collect()
     }
 
     /// Self-play: records an action choice for the policy head (policy.rs).

@@ -117,6 +117,9 @@ def main():
     ap.add_argument("--rounds", type=int, help="message-passing rounds (default 3, or --init's)")
     ap.add_argument("--h1", type=int, help="first trunk layer (default 256, or --init's)")
     ap.add_argument("--h2", type=int, help="second trunk layer (default 128, or --init's)")
+    ap.add_argument("--teacher", help="distil from this model (models/<name>.pt): also match its value and vp")
+    ap.add_argument("--teacher-weight", type=float, default=0.5,
+                    help="share of each loss that is matching the teacher rather than the targets")
     a = ap.parse_args()
 
     dev = device()
@@ -148,6 +151,16 @@ def main():
             getattr(model, f"norm_{name}_shift").copy_(shift)
             getattr(model, f"norm_{name}_scale").copy_(scale)
     model.to(dev)
+    teacher, tw = None, a.teacher_weight if a.teacher else 0.0
+    if a.teacher:
+        tpath = os.path.join(HERE, "models", f"{a.teacher}.pt")
+        tsizes = {k: v for k, v in json.load(open(os.path.splitext(tpath)[0] + ".json"))["dims"].items() if k in SIZES}
+        teacher = ValueNet(**dims, own_proj=own_proj_from_schema(schema), **tsizes)
+        teacher.load_state_dict(torch.load(tpath)["model"])
+        teacher.to(dev).eval()
+        for p_ in teacher.parameters():
+            p_.requires_grad_(False)
+        print(f"teacher {a.teacher} {teacher.dims}, weight {tw}", flush=True)
     vp_col = schema["players"].index("vp/10")
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
@@ -169,6 +182,10 @@ def main():
         for b in win.train_batches(a.batch, group=a.group, seed=ep):
             v, vp = forward(model, b, dev)
             loss = F.mse_loss(v, b["target"].to(dev)) + 0.1 * F.mse_loss(vp, b["final_vp"].to(dev) / 10)
+            if teacher is not None:
+                with torch.no_grad():
+                    tv, tvp = forward(teacher, b, dev)
+                loss = (1 - tw) * loss + tw * (F.mse_loss(v, tv) + 0.1 * F.mse_loss(vp, tvp))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -197,7 +214,7 @@ def main():
     side = dict(name=a.name, arch="value-net-v1 (ARCH.md)", schema_version=schema["version"], dims=model.dims,
                 data=a.data, target=a.target, positions=win.n, val_positions=len(win.val["target"]),
                 epochs=a.epochs, batch=a.batch, lr=a.lr, wd=a.wd, lam=a.lam, value_temp=a.value_temp,
-                win_discount=a.win_discount, win_round=a.win_round,
+                win_discount=a.win_discount, win_round=a.win_round, teacher=a.teacher, teacher_weight=tw,
                 dropout=a.dropout, best=best, history=history)
     with open(os.path.join(HERE, "models", f"{a.name}.json"), "w") as f:
         json.dump(side, f, indent=1)

@@ -122,3 +122,30 @@ The tensors of a value shard are all present: positions, `game`, `seat`, `ply` (
 | n_cand | i32 | [N] | Candidates before truncation to 32 (in practice ≤ 16). |
 
 Candidates are in the bot's order: passing first when it is allowed, then strategic actions, then tactical targets. The safetensors metadata adds `policy_version`, `F_cand` and `C_MAX`. `learn/policy_data.py` reads policy shards. Validation holds out the same games as for values (`is_val_game` of the game id).
+
+## Candidate shards
+
+`selfplay --cands P` records a fraction P of each learned scorer seat's action choices, with every candidate's simulated end positions, as `cands-NNNNN.safetensors[.zst]` beside the value shards (`engine/src/learn/cands.rs`). They are for teaching a network to tell one decision's candidates apart, and to stand in for the scorer's blend with `evaluate`. Decisions are sampled by a generator seeded with the game's seed, never the game's own, so recording does not change the games. Only decisions with at least two candidates are kept. The value-shard loader (`data.py`) reads `shard-*` only, so it skips these.
+
+One row per end position: Pass is valued as the current position (one row), and a tactical action has one row per combat sample. Rows of a decision are consecutive and share `game` and `ply`.
+
+The tensors of a value shard are all present, with these meanings:
+- the position tensors: the end position, encoded for the deciding seat;
+- `game`, `seat`, `ply`, `round`: the decision's;
+- `final_vp`, `result`: the game's, rotated as usual (the game went on along the chosen candidate, not necessarily this one);
+- `value_now`: the playing network's result shares for the end position, rotated (index 0 = the deciding seat);
+- `evaluate`: `evaluate(end, me, the bot's weights)`, raw scorer units. The value shards' `evaluate` uses the default weights instead.
+
+These are added, each `[N]`:
+
+| Tensor | Type | Meaning |
+|---|---|---|
+| `cand` | i32 | The candidate's index in the decision (0 is Pass when Pass was a candidate) |
+| `score` | f32 | This end's blended score as the bot computed it (`values`: the learned term, `evaluate`, the planner's term), divided by `weights.vp`, so in VP |
+| `cand_score` | f32 | The candidate's score as the bot compared them: the mean of its ends' `score` |
+| `chosen` | i32 | 1 if this candidate was played (sampled under the bot's temperature) |
+| `best` | i32 | 1 if this candidate had the highest `cand_score` |
+
+Metadata adds `cands_version` (1). `meta.json` records `cands`, `cand_rows` and `cand_bytes`.
+
+Size: with `nC-008` a decision has about 10 candidates and 16.5 rows, and a game about 2,000 rows at P = 1. Rows compress to about 125 bytes each, since a decision's ends differ little.

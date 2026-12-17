@@ -14,6 +14,9 @@
 //! `--policy` also records every action choice of a learned scorer seat
 //! (all candidates evaluated) into `policy-NNNNN` shards (FORMAT.md, "Policy
 //! shards"); it is not resumable with `--first-shard`.
+//! `--cands P` records a fraction P of a learned scorer seat's action choices
+//! with every candidate's simulated end positions into `cands-NNNNN` shards
+//! (FORMAT.md, "Candidate shards"); not resumable with `--first-shard` either.
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
@@ -26,6 +29,7 @@ use ti4_engine::arena::arena::{play_game, schedule, ArenaOptions, FactionPool, G
 use ti4_engine::arena::bots::{bot_named, Bot};
 use ti4_engine::bots::value::{evaluate, DEFAULT_WEIGHTS};
 use ti4_engine::learn::encode::{encode_with, schema, seats_from, Encoded, Shared, P_MAX};
+use ti4_engine::learn::cands::{self, CandBatch, CANDS_SHARD_SIZE};
 use ti4_engine::learn::policy::{self, PolicyBatch, POLICY_SHARD_SIZE};
 use ti4_engine::learn::shard::{Batch, Labels, SHARD_SIZE};
 use ti4_engine::state::{GameState, Phase, PlayerId};
@@ -161,6 +165,51 @@ impl PolicySink {
     }
 }
 
+/// Candidate rows, written as `cands-NNNNN` shards.
+struct CandSink {
+    dir: PathBuf,
+    compress: bool,
+    state: Mutex<(CandBatch, usize)>,
+    rows: AtomicUsize,
+    bytes: AtomicU64,
+}
+
+impl CandSink {
+    fn write(&self, batch: &CandBatch, index: usize) {
+        let ext = if self.compress { "safetensors.zst" } else { "safetensors" };
+        let path = self.dir.join(format!("cands-{index:05}.{ext}"));
+        let written = batch.write(&path).unwrap_or_else(|e| panic!("Cannot write {}: {e}", path.display()));
+        self.bytes.fetch_add(written, Ordering::SeqCst);
+        self.rows.fetch_add(batch.n(), Ordering::SeqCst);
+    }
+
+    fn push(&self, game: CandBatch) {
+        let mut full = Vec::new();
+        {
+            let mut guard = self.state.lock().unwrap();
+            let (pending, next) = &mut *guard;
+            pending.append(game);
+            while pending.n() >= CANDS_SHARD_SIZE {
+                full.push((pending.split_front(CANDS_SHARD_SIZE), *next));
+                *next += 1;
+            }
+        }
+        for (b, i) in full {
+            self.write(&b, i);
+        }
+    }
+
+    fn finish(&self) {
+        let mut guard = self.state.lock().unwrap();
+        let (pending, next) = &mut *guard;
+        if pending.n() > 0 {
+            let b = std::mem::take(pending);
+            self.write(&b, *next);
+            *next += 1;
+        }
+    }
+}
+
 struct GameSummary {
     seed: i32,
     winner: Option<PlayerId>,
@@ -179,7 +228,8 @@ fn play(
     encode_ns: &AtomicU64,
     encoded: &AtomicUsize,
     record_policy: bool,
-) -> (Batch, PolicyBatch, GameSummary) {
+    cands_p: f64,
+) -> (Batch, PolicyBatch, CandBatch, GameSummary) {
     // The playing bots' value functions: one per distinct bot in the lineup.
     let names: Vec<String> = {
         let mut v: Vec<String> = Vec::new();
@@ -199,8 +249,12 @@ fn play(
     if record_policy {
         policy::start_recording();
     }
+    if cands_p > 0.0 {
+        cands::start_recording(cands_p, job.seed as u64);
+    }
     let mut observe = |state: &GameState, moves: usize, _player: PlayerId, _action: &GameAction| {
         policy::note_ply(moves);
+        cands::note_ply(moves);
         if moves % sample_every != 0 || matches!(state.phase, Phase::Setup | Phase::Finished) {
             return;
         }
@@ -300,6 +354,17 @@ fn play(
         }
         policy_rows.push(&d, &labels);
     }
+    let mut cand_rows = CandBatch::default();
+    for d in cands::take_recorded() {
+        let start = seating.iter().position(|&p| p == d.seat).unwrap();
+        let mut labels = Labels { game: job.seed, seat: d.seat, ply: d.ply, round: d.round, ..Default::default() };
+        for k in 0..seating.len().min(P_MAX) {
+            let p = seating[(start + k) % seating.len()];
+            labels.final_vp[k] = final_vp[&p];
+            labels.result[k] = share(p);
+        }
+        cand_rows.push(&d, &labels);
+    }
     let summary = GameSummary {
         seed: job.seed,
         winner: result.winner,
@@ -310,7 +375,7 @@ fn play(
         vp: result.seats.iter().map(|s| s.vp).collect(),
         errors: result.errors.len(),
     };
-    (batch, policy_rows, summary)
+    (batch, policy_rows, cand_rows, summary)
 }
 
 fn main() {
@@ -325,6 +390,7 @@ fn main() {
     let mut compress = true;
     let mut first_shard = 0usize;
     let mut record_policy = false;
+    let mut cands_p = 0.0f64;
     let mut options = ArenaOptions { factions: FactionPool::All, ..DEFAULT_OPTIONS };
     let mut i = 0;
     let value = |i: usize| args.get(i + 1).cloned().unwrap_or_else(|| panic!("{} needs a value", args[i]));
@@ -342,6 +408,7 @@ fn main() {
             }
             "--maps" => options.maps = if value(i) == "fixed" { MapPool::Fixed } else { MapPool::Drafted },
             "--first-shard" => first_shard = value(i).parse().unwrap(),
+            "--cands" => cands_p = value(i).parse().unwrap(),
             "--policy" => {
                 record_policy = true;
                 i += 1;
@@ -405,6 +472,13 @@ fn main() {
         rows: AtomicUsize::new(0),
         bytes: AtomicU64::new(0),
     };
+    let cand_sink = CandSink {
+        dir: out.clone(),
+        compress,
+        state: Mutex::new((CandBatch::default(), 0)),
+        rows: AtomicUsize::new(0),
+        bytes: AtomicU64::new(0),
+    };
     let encode_ns = AtomicU64::new(0);
     let encoded = AtomicUsize::new(0);
     let next = AtomicUsize::new(0);
@@ -427,11 +501,14 @@ fn main() {
             scope.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some(job) = jobs.get(i) else { break };
-                let (batch, policy_rows, summary) =
-                    play(job, &options, sample_every, &encode_ns, &encoded, record_policy);
+                let (batch, policy_rows, cand_rows, summary) =
+                    play(job, &options, sample_every, &encode_ns, &encoded, record_policy, cands_p);
                 sink.push(batch);
                 if policy_rows.n() > 0 {
                     policy_sink.push(policy_rows);
+                }
+                if cand_rows.n() > 0 {
+                    cand_sink.push(cand_rows);
                 }
                 {
                     let g = &summary;
@@ -459,6 +536,7 @@ fn main() {
     });
     sink.finish();
     policy_sink.finish();
+    cand_sink.finish();
     let secs = started.elapsed().as_secs_f64();
 
     let mut summaries = summaries.into_inner().unwrap();
@@ -495,6 +573,9 @@ fn main() {
         "seconds": secs,
         "policy_rows": policy_sink.rows.load(Ordering::SeqCst),
         "policy_bytes": policy_sink.bytes.load(Ordering::SeqCst),
+        "cands": cands_p,
+        "cand_rows": cand_sink.rows.load(Ordering::SeqCst),
+        "cand_bytes": cand_sink.bytes.load(Ordering::SeqCst),
         "encode_us_per_position": encode_ns.load(Ordering::Relaxed) as f64 / 1000.0 / n_encoded as f64,
     });
     let meta_name = if first_shard == 0 { "meta.json".to_string() } else { format!("meta-from-shard-{first_shard:05}.json") };

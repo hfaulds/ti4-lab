@@ -99,6 +99,12 @@ pub struct ScorerOptions {
     /// whose resulting position `values` rates highest (sampled under
     /// `temperature`), instead of the card preferences. Ignored without one.
     pub net_cards: bool,
+    /// Rust only (engine-rs/TRAINING.md, "Move score head"; `moveHead=1`):
+    /// with a learned model that has a move-score head, the action choice
+    /// values each candidate's ends by that head alone (in VP, plus the
+    /// win/loss bonus and any plan term), instead of blending the value
+    /// head with `evaluate`. Other decisions are unchanged.
+    pub move_head: bool,
     /// Rust only (engine-rs/TRAINING.md, "Search"; `search=<simulations>`):
     /// when set, with a learned model, the action-phase choice is a tree
     /// search over turns (search.rs) with this many simulations beyond the
@@ -158,6 +164,7 @@ pub fn default_scorer() -> ScorerOptions {
         trade_margin: 0.002,
         trade_notes: true,
         net_cards: false,
+        move_head: false,
         search: None,
         search_c: 1.0,
         lookahead: None,
@@ -366,6 +373,42 @@ impl ScorerBot {
                     None => evaluate(state, id, &self.o.weights),
                 };
                 planned + base
+            })
+            .collect()
+    }
+
+    /// `values` for the action choice's candidate ends: under `move_head`,
+    /// the move-score head's score (VP) scaled to `evaluate`'s units, with
+    /// the win/loss bonus and any plan term.
+    fn action_values(&self, states: &[&GameState], id: PlayerId) -> Vec<f64> {
+        let Some(net) = self.o.learned.as_ref().filter(|n| self.o.move_head && n.has_move_head()) else {
+            return self.values(states, id);
+        };
+        let plan = if self.o.plan != 0.0 { self.plans.get(&id) } else { None };
+        let encoded: Vec<Encoded> = states
+            .iter()
+            .map(|s| {
+                let mut e = Encoded::new();
+                encode_with(s, id, &Shared::new(s), &mut e);
+                e
+            })
+            .collect();
+        let outputs = net.evaluate_batch(&encoded.iter().map(Inputs::from).collect::<Vec<_>>());
+        states
+            .iter()
+            .zip(outputs)
+            .map(|(state, out)| {
+                if state.players[&id].eliminated {
+                    return evaluate(state, id, &self.o.weights);
+                }
+                let mut v = self.o.weights.vp * out.score as f64;
+                if let Some(winner) = state.winner {
+                    v += if winner == id { 1000.0 } else { -100.0 };
+                }
+                if let Some(plan) = plan {
+                    v += self.o.plan * plan_progress(state, id, plan, self.o.plan_costs);
+                }
+                v
             })
             .collect()
     }
@@ -1076,7 +1119,7 @@ impl ScorerBot {
             all.push(state);
         }
         all.extend(pending.iter().flat_map(|(_, ends)| ends.iter()));
-        let all_scores = self.values(&all, id);
+        let all_scores = self.action_values(&all, id);
         // Self-play: a sample of decisions records every candidate's ends (cands.rs).
         let cand_rows = (self.o.learned.is_some() && self.o.policy_top_k == 0 && cands::sample()).then(|| {
             let mut owner: Vec<i32> = Vec::with_capacity(all.len());

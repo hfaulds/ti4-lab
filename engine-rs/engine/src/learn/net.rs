@@ -35,6 +35,9 @@ pub struct Output {
     pub value: [f32; SEATS],
     /// Each seat's predicted final VP divided by 10.
     pub vp: [f32; SEATS],
+    /// The move-score head's score of this position for `me`, in VP
+    /// (learn/ARCH.md, "Move score head"); 0 for a model without one.
+    pub score: f32,
 }
 
 /// One position's input tensors, borrowed (layout as in `Encoded`).
@@ -179,6 +182,8 @@ pub struct ValueNet {
     value_head: Linear,
     vp_head: Linear,
     policy: Option<PolicyHead>,
+    /// The move-score head, `[H2 -> move_hidden -> 1]`, if the model has one.
+    move_head: Option<(Linear, Linear)>,
 }
 
 fn path_of(name: &str) -> PathBuf {
@@ -273,6 +278,10 @@ impl ValueNet {
             trunk2: lin("trunk.l2", H2, H1)?,
             value_head: lin("value_head", SEATS, H2)?,
             vp_head: lin("vp_head", SEATS, H2)?,
+            move_head: match meta["dims"]["move_hidden"].as_u64() {
+                None => None,
+                Some(m) => Some((lin("move.l1", m as usize, H2)?, lin("move.l2", 1, m as usize)?)),
+            },
             policy: match meta["dims"]["f_cand"].as_u64() {
                 None => None,
                 Some(f_cand) => {
@@ -518,6 +527,13 @@ impl ValueNet {
         self.value_head.apply(n, &t2, H2, &mut lv, SEATS);
         let mut vp = vec![0f32; n * SEATS];
         self.vp_head.apply(n, &t2, H2, &mut vp, SEATS);
+        let mut score = vec![0f32; n];
+        if let Some((l1, l2)) = &self.move_head {
+            let mut a = vec![0f32; n * l1.out];
+            l1.apply(n, &t2, H2, &mut a, l1.out);
+            relu(&mut a);
+            l2.apply(n, &a, l1.out, &mut score, 1);
+        }
         let outputs = (0..n)
             .map(|b| {
                 let l = &lv[b * SEATS..(b + 1) * SEATS];
@@ -531,12 +547,17 @@ impl ValueNet {
                 for v in &mut value {
                     *v /= sum;
                 }
-                let mut out = Output { value, vp: [0.0; SEATS] };
+                let mut out = Output { value, vp: [0.0; SEATS], score: score[b] };
                 out.vp.copy_from_slice(&vp[b * SEATS..(b + 1) * SEATS]);
                 out
             })
             .collect();
         Forward { outputs, trunk: t2, h, local }
+    }
+
+    /// Whether the model has a move-score head (learn/ARCH.md, "Move score head").
+    pub fn has_move_head(&self) -> bool {
+        self.move_head.is_some()
     }
 
     /// Whether the model has a policy head (learn/ARCH.md, "Policy head").

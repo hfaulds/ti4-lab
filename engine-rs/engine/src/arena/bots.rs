@@ -224,7 +224,7 @@ pub fn scorer_bot(name: &str) -> Option<ScorerBot> {
                     "replyK" => o.reply_k = value.max(0.0) as usize,
                     _ => unreachable!(),
                 }
-            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "planCosts" | "planResearch") {
+            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "moveHead" | "planCosts" | "planResearch") {
                 let on = value != 0.0;
                 match key {
                     "retreat" => options.retreat = on,
@@ -233,6 +233,7 @@ pub fn scorer_bot(name: &str) -> Option<ScorerBot> {
                     "tradeNet" => options.trade_net = on,
                     "tradeNotes" => options.trade_notes = on,
                     "netCards" => options.net_cards = on,
+                    "moveHead" => options.move_head = on,
                     "planCosts" => options.plan_costs = on,
                     _ => options.plan_research = on,
                 }

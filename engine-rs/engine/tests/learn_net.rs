@@ -44,10 +44,12 @@ fn matches_pytorch() {
     }
     let value = f32s(&st, "value");
     let vp = f32s(&st, "vp");
+    let score = st.tensor("score").is_ok().then(|| f32s(&st, "score"));
+    assert_eq!(score.is_some(), net.has_move_head());
     let count = value.len() / 6;
     let batch = Batch::read(Path::new(&shard)).unwrap();
     let inputs: Vec<Inputs> = (0..count).map(|i| Inputs::of_batch(&batch, i)).collect();
-    let mut worst = (0f32, 0f32);
+    let mut worst = (0f32, 0f32, 0f32);
     // In batches of different sizes, and one by one.
     for chunk in [count, 37, 1] {
         let mut out = Vec::new();
@@ -59,10 +61,13 @@ fn matches_pytorch() {
                 worst.0 = worst.0.max((o.value[k] - value[i * 6 + k]).abs());
                 worst.1 = worst.1.max((o.vp[k] - vp[i * 6 + k]).abs());
             }
+            if let Some(score) = &score {
+                worst.2 = worst.2.max((o.score - score[i]).abs());
+            }
         }
     }
-    println!("{count} rows: max abs diff value {:.2e}, vp {:.2e}", worst.0, worst.1);
-    assert!(worst.0 <= 1e-4 && worst.1 <= 1e-4, "max abs diff value {} vp {}", worst.0, worst.1);
+    println!("{count} rows: max abs diff value {:.2e}, vp {:.2e}, move score {:.2e}", worst.0, worst.1, worst.2);
+    assert!(worst.0 <= 1e-4 && worst.1 <= 1e-4 && worst.2 <= 1e-4, "max abs diff {worst:?}");
 }
 
 /// Encoding a live state and evaluating it gives the same as evaluating the

@@ -577,3 +577,34 @@ The sizes are now settings: `train.py --width --rounds --h1 --h2`, kept in the m
 - The size settings stay; the default remains 64, 3, 256→128.
 - Next: the overnight loop from `nC-008` with the sequential gate and the late-win discount, which has not been run yet; then better inputs (threat and reach features).
 
+
+### Move score head (2026-12-17)
+
+The bot blends the value network with the hand-written `evaluate` (netShare 0.427). The move-score head learns that blend's ranking of a decision's candidates, so the bot can choose its actions by the network alone. Self-play can then improve the choice past `evaluate`'s opinions.
+
+**Data.** `selfplay --cands 0.5` with `nC-008`, 2,000 games, seeds 4,600,000+ (`learn/data/cands-nC008`, 15 minutes): 2.04M end positions. 128,228 decisions lie wholly in one shard; 1,941 from held-out games are used for validation. A decision has about 10 candidates. The blend's top two are usually close: the median gap is 0.056 VP, and 90% of gaps are under 0.31.
+
+**Head and training.** `train_move.py` adds an MLP `[128 → 64 → 1]` on the trunk's output (ARCH.md, "Move score head"). It is trained on each decision's candidates, a candidate's score being the mean of the head over its ends:
+- MSE between the head's and the recorded `cand_score`s, each centred on the decision's mean (only differences matter);
+- plus 0.05 × the cross-entropy against softmax(`cand_score` / 0.1 VP).
+With `--trunk-lr` the whole network trains, and the value and vp heads are held to the starting network's outputs on the same positions.
+
+Validation on held-out decisions. Regret is the VP of the blend's best minus that of the pick, by the recorded scores.
+
+| Picks by | Agrees with the blend | Regret (VP per decision) |
+|---|---|---|
+| `evaluate` alone | 70.5% | 0.050 |
+| value head alone (netShare 1) | 69.5% | 0.024 |
+| `mv-001`: head only, network frozen (4 epochs, 4 minutes) | 74.8% | 0.0138 |
+| `mv-002`: whole network, trunk lr 1e-4 (6 epochs, 20 minutes) | 93.8% | 0.0009 |
+
+`mv-002`'s value head stays within 0.014 RMS of `nC-008`'s shares. Rust matches PyTorch: move score max diff 3.8e-6.
+
+**In play.** `moveHead=1` makes the action choice value each candidate end by the head alone, times `weights.vp`, plus the win/loss bonus. Other decisions (prompts, votes, cards, trades) still use the blend. Gated against `nC-008` (netShare 0.427, scale 17.9), with the same netShare and scale for those other decisions:
+- `mv-001`, seeds 9,500,000+: rejected at 450 seeds, **−0.004 ± 0.030 wins per game**, VP −0.10 ± 0.05.
+- `mv-002`, seeds 9,510,000+: rejected at the 800-seed cap, **+0.029 ± 0.023 wins per game**, VP +0.05 ± 0.04.
+
+**Findings.**
+- The network alone now chooses actions as well as the blend; `evaluate` is no longer needed at that choice.
+- Even the frozen-trunk head, with three times the regret, plays level. The blend's small differences barely matter to results.
+- Open: what the head should learn from once it plays. It copies the blend, so in self-play it needs a target of its own, such as candidates' TD values from the games that follow. Candidates for the other decisions could be recorded too, to remove the blend there.

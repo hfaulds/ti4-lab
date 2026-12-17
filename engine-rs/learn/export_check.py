@@ -6,6 +6,7 @@ Runs models/<name>.safetensors (the exported weights, via the same names
 the Rust side reads) on the first 256 positions of the shard, on the CPU in
 float32, and writes models/<name>.check.safetensors with:
   value [256,6], vp [256,6]   reference outputs (vp in VP / 10)
+  score [256]                 the move-score head's output, if the model has one
   shard_offset i64 [1] = 0, count i64 [1] = 256
 The inputs are not copied: Rust reads the same rows from the shard.
 
@@ -28,7 +29,7 @@ def load_exported(name):
     w = load_file(os.path.join(HERE, "models", f"{name}.safetensors"))
     dims = json.load(open(os.path.join(HERE, "models", f"{name}.json")))["dims"]
     model = ValueNet(dims["f_sys"], dims["f_pl"], dims["f_obj"], dims["f_g"], w["own_proj"], f_cand=dims.get("f_cand"),
-                     **{k: dims[k] for k in SIZES if k in dims})
+                     move_hidden=dims.get("move_hidden", 0), **{k: dims[k] for k in SIZES if k in dims})
     names = export_tensors(model).keys()  # export name order == state_dict order
     model.load_state_dict(dict(zip(model.state_dict().keys(), (w[n] for n in names))))
     return model.eval()
@@ -92,9 +93,10 @@ def main():
     x = [v.float() if v.is_floating_point() else v for v in x]
     with torch.no_grad():
         value, vp = model(*x)
+        extra = {"score": model.move_score(model.trunk_forward(*x)[0]).contiguous()} if hasattr(model, "move") else {}
     out = os.path.join(HERE, "models", f"{a.name}.check.safetensors")
     save_file({"value": value.contiguous(), "vp": vp.contiguous(),
-               "shard_offset": torch.tensor([0]), "count": torch.tensor([len(value)])}, out,
+               "shard_offset": torch.tensor([0]), "count": torch.tensor([len(value)])} | extra, out,
               metadata={"shard": os.path.abspath(a.shard), "model": a.name})
     w = load_file(os.path.join(HERE, "models", f"{a.name}.safetensors"))
     ref = np.stack([spec_forward(w, *[v[i].numpy() for v in x]) for i in range(len(value))])

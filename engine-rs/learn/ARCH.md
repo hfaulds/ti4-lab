@@ -91,6 +91,7 @@ encoding; the bot reads `value[0]`.
 
 `value [256, 6]` and `vp [256, 6]` (VP / 10) for rows `0..count` of the
 shard named when it was made (`export_check.py --shard`); `count i64 [1]`.
+A model with a move-score head also has `score [256]`.
 Inputs are not copied: read the same rows from that shard.
 
 ## Policy head (optional)
@@ -113,3 +114,14 @@ Inputs: one position, as above; `cand [C, F_cand]` raw; `cand_sys [C]` (a system
 3. Compute `logit[c] = lin(policy.l3, relu(lin(policy.l2, relu(lin(policy.l1, x)))))`.
 
 The value and vp heads are unchanged, so such a model also works as a plain value model.
+
+## Move score head (optional)
+
+A model trained by `train_move.py` also has a move-score head. Its sidecar gives `dims.move_hidden` (M, 64 by default). The head scores a position for `me`, in VP, as the scorer's blended value would: `values` divided by `weights.vp`, without the win/loss bonus. Only differences between one decision's candidates are trained, so its level is arbitrary. `Output::score` in Rust; `engine/tests/learn_net.rs` `matches_pytorch` checks it.
+
+| name | shape |
+| --- | --- |
+| `move.l1.weight`, `.bias` | `[M, 128]`, `[M]` |
+| `move.l2.weight`, `.bias` | `[1, M]`, `[1]` |
+
+`score = lin(move.l2, relu(lin(move.l1, t)))`, where `t [128]` is the trunk's output (step 10).

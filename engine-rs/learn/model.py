@@ -22,12 +22,14 @@ def mlp(sizes):
 
 class ValueNet(nn.Module):
     def __init__(self, f_sys, f_pl, f_obj, f_g, own_proj, dropout=0.0, f_cand=None, policy_hidden=(128, 64),
-                 d=D, rounds=ROUNDS, h1=H1, h2=H2):
+                 d=D, rounds=ROUNDS, h1=H1, h2=H2, move_hidden=0):
         """own_proj: [f_sys, 6] 0/1 matrix selecting, per seat, the system
         columns that mean "seat k is present here" (see ARCH.md). d, rounds,
         h1, h2: embedding width, message-passing rounds, trunk widths (saved
         in the sidecar's dims; the Rust side reads them, defaulting to 64, 3,
-        256, 128)."""
+        256, 128). move_hidden > 0 adds the move-score head (ARCH.md, "Move
+        score head"): an MLP [h2, move_hidden, 1] on the trunk's output giving
+        the deciding seat's score of a candidate's end position, in VP."""
         super().__init__()
         self.dims = dict(f_sys=f_sys, f_pl=f_pl, f_obj=f_obj, f_g=f_g, d=d, rounds=rounds, h1=h1, h2=h2)
         D = d
@@ -55,6 +57,14 @@ class ValueNet(nn.Module):
             self.register_buffer("norm_cand_shift", torch.zeros(f_cand))
             self.register_buffer("norm_cand_scale", torch.ones(f_cand))
             self.policy = mlp([h2 + D + f_cand, *policy_hidden, 1])
+
+        if move_hidden:
+            self.dims["move_hidden"] = move_hidden
+            self.move = mlp([h2, move_hidden, 1])
+
+    def move_score(self, t):
+        """[B] the move-score head's output (VP) from trunk_forward's t."""
+        return self.move(t).squeeze(-1)
 
     def forward(self, systems, system_mask, edges, edge_mask, players, objectives, objective_mask, glob):
         """Returns (value [B,6] summing to 1, vp [B,6] in VP / 10)."""
@@ -124,5 +134,6 @@ def export_tensors(model):
             name = name.replace(f"mp.{r}.0.", f"mp.{r}.l1.").replace(f"mp.{r}.2.", f"mp.{r}.l2.")
         for i, l in ((0, 1), (2, 2), (4, 3)):
             name = name.replace(f"policy.{i}.", f"policy.l{l}.")
+        name = name.replace("move.0.", "move.l1.").replace("move.2.", "move.l2.")
         out[name] = v.detach().float().cpu().contiguous()
     return out

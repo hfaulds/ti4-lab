@@ -13,7 +13,19 @@ candidates matter:
          + beta * CE(softmax(head means / tau), softmax(cand_score / tau))
 
 over each decision's candidates, where a candidate's head mean is the mean
-of the head over its ends. With --trunk-lr above 0 the whole network trains
+of the head over its ends.
+
+With --td-weight w above 0 the target is not only the blend's: each
+candidate's target becomes
+
+  (1 - w) * cand_score + w * td_scale * q,
+  q = the playing network's share for the candidate (value_now[0], mean
+      over its ends), except for the candidate played, whose q is the
+      decision's TD(lambda) return from the rest of the game (cand_data.py
+      `td_returns`, data.py's rule, from the run's value shards).
+
+So the head learns the network's own view of every candidate, corrected
+by what happened after the one that was played. With --trunk-lr above 0 the whole network trains
 too, and the value and vp heads are held to the recording network's outputs
 on the same positions (value_now) so they stay as they were:
 
@@ -43,19 +55,33 @@ def heads(model, b, dev):
     return torch.softmax(model.value_head(t), -1), model.vp_head(t), model.move_score(t)
 
 
-def move_loss(m, b, dev, tau, beta):
-    """(loss, [ND, C] head means, [ND, C] targets, mask) for one batch."""
+def targets(b, dev, nd, nc, td_weight, td_scale):
+    """[ND, C] blend scores and the training targets (module docstring)."""
+    dec, cand = b["dec"].to(dev), b["cand"].long().to(dev)
+    blend, _ = per_candidate(b["cand_score"].to(dev), dec, cand, nd, nc)
+    if not td_weight:
+        return blend, blend
+    q, _ = per_candidate(b["value_now"][:, 0].to(dev), dec, cand, nd, nc)
+    played, _ = per_candidate(b["chosen"].float().to(dev), dec, cand, nd, nc)
+    td, _ = per_candidate(b["td"].nan_to_num(-1.0).to(dev), dec, cand, nd, nc)
+    q = torch.where((played > 0.5) & (td >= 0), td, q)
+    return blend, (1 - td_weight) * blend + td_weight * td_scale * q
+
+
+def move_loss(m, b, dev, tau, beta, td_weight=0.0, td_scale=17.9):
+    """(loss, [ND, C] head means, [ND, C] blend scores, mask, mse, ce) for
+    one batch; mse and ce are against the training targets."""
     dec, cand = b["dec"].to(dev), b["cand"].long().to(dev)
     nd, nc = int(dec.max()) + 1, int(cand.max()) + 1
     p, mask = per_candidate(m, dec, cand, nd, nc)
-    t, _ = per_candidate(b["cand_score"].to(dev), dec, cand, nd, nc)
+    blend, t = targets(b, dev, nd, nc, td_weight, td_scale)
     pc, tc = centred(p, mask), centred(t, mask)
     mse = ((pc - tc) ** 2).sum() / mask.sum()
     neg = torch.finfo(p.dtype).min / 4
     logp = torch.log_softmax((p / tau).masked_fill(~mask, neg), -1)
     target = torch.softmax((t / tau).masked_fill(~mask, neg), -1)
     ce = -(target * logp.masked_fill(~mask, 0)).sum(-1).mean()
-    return mse + beta * ce, p, t, mask, mse, ce
+    return mse + beta * ce, p, blend, mask, mse, ce
 
 
 def picks(p, t, mask):
@@ -68,15 +94,20 @@ def picks(p, t, mask):
     return float((pick == best).sum()), float((tb[r, best] - t[r, pick]).sum())
 
 
-def evaluate(model, win, dev, tau, beta):
+def evaluate(model, win, dev, tau, beta, td_weight=0.0, td_scale=17.9):
     model.eval()
     tot, n = {}, 0
     add = lambda k, x: tot.__setitem__(k, tot.get(k, 0.0) + float(x))
     with torch.no_grad():
         for b in win.val_batches():
             v, vp, m = heads(model, b, dev)
-            loss, p, t, mask, mse, ce = move_loss(m, b, dev, tau, beta)
+            loss, p, t, mask, mse, ce = move_loss(m, b, dev, tau, beta, td_weight, td_scale)
             nd = len(p)
+            if td_weight:
+                # The played candidates' TD return minus the network's value
+                # of them (shares): positive when the play turned out better.
+                pl = (b["chosen"] > 0) & ~b["td"].isnan()
+                add("td_minus_value", (b["td"][pl] - b["value_now"][pl, 0]).sum() * nd / max(int(pl.sum()), 1))
             n += nd
             add("loss", loss * nd)
             add("mse", mse * nd)
@@ -111,6 +142,13 @@ def main():
     ap.add_argument("--tau", type=float, default=0.1, help="VP: softness of the listwise target")
     ap.add_argument("--beta", type=float, default=0.05, help="weight of the listwise term")
     ap.add_argument("--value-weight", type=float, default=1.0)
+    ap.add_argument("--td-weight", type=float, default=0.0,
+                    help="share of the target from the network's values and TD returns instead of the blend")
+    ap.add_argument("--td-scale", type=float, default=17.9, help="VP per unit of result share in that target")
+    ap.add_argument("--lam", type=float, default=0.7)
+    ap.add_argument("--value-temp", type=float, default=40.0)
+    ap.add_argument("--win-discount", type=float, default=0.85)
+    ap.add_argument("--win-round", type=int, default=6)
     ap.add_argument("--wd", type=float, default=0.0)
     ap.add_argument("--val-keep", type=float, default=0.15)
     ap.add_argument("--eval-every", type=int, default=0)
@@ -118,7 +156,10 @@ def main():
 
     dev = device()
     t0 = time.time()
-    win = CandWindow(a.data, val_keep=a.val_keep)
+    td = dict(lam=a.lam, value_temp=a.value_temp, win_discount=a.win_discount, win_round=a.win_round)
+    win = CandWindow(a.data, val_keep=a.val_keep, td=td if a.td_weight else None)
+    if win.td is not None:
+        print(f"TD returns for {len(win.td)} of {len(win.total)} decisions", flush=True)
     print(f"indexed {win.decisions} whole decisions in {len(win.paths)} shards; {int(win.val['_d'].max()) + 1} val "
           f"decisions ({len(win.val['score'])} rows); systems<={win.s_cap}, edges<={win.e_cap} in {time.time() - t0:.0f}s "
           f"on {dev}", flush=True)
@@ -149,14 +190,16 @@ def main():
     opt = torch.optim.AdamW(groups, weight_decay=a.wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 
-    m0 = evaluate(model, win, dev, a.tau, a.beta)
+    m0 = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale)
     print("before", json.dumps({k: round(v, 4) for k, v in m0.items()}), flush=True)
     ckpt = os.path.join(HERE, "models", f"{a.name}.pt")
     history, best = [], None
 
     def keep_best(m, where):
         nonlocal best
-        if best is None or m["regret"] < best["regret"]:
+        # Copying the blend: closest to it. With a TD target: lowest loss.
+        key = "loss" if a.td_weight else "regret"
+        if best is None or m[key] < best[key]:
             best = dict(m, at=where)
             torch.save({"model": model.state_dict(), "at": where}, ckpt)
 
@@ -168,7 +211,7 @@ def main():
         tl, nb, nrows = torch.zeros((), device=dev), 0, 0
         for b in win.train_batches(a.rows, seed=ep):
             v, vp, m = heads(model, b, dev)
-            loss, *_ = move_loss(m, b, dev, a.tau, a.beta)
+            loss, *_ = move_loss(m, b, dev, a.tau, a.beta, a.td_weight, a.td_scale)
             if frozen is not None:
                 with torch.no_grad():
                     _, vp0 = frozen(*[b[k].to(dev) for k in INPUTS])
@@ -180,7 +223,7 @@ def main():
             nb += 1
             nrows += len(b["score"])
             if a.eval_every and nb % a.eval_every == 0:
-                m_ = evaluate(model, win, dev, a.tau, a.beta)
+                m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale)
                 keep_best(m_, f"epoch {ep + 1} batch {nb}")
                 model.train() if a.trunk_lr > 0 else model.eval()
                 print(f"  epoch {ep + 1} batch {nb} train {tl.item() / nb:.4f} val mse {m_['mse']:.4f} "
@@ -190,7 +233,7 @@ def main():
                       flush=True)
         sched.step()
         dt = time.time() - t1
-        m_ = evaluate(model, win, dev, a.tau, a.beta)
+        m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale)
         m_.update(epoch=ep + 1, train_loss=tl.item() / max(nb, 1), epoch_s=round(dt, 1))
         history.append(m_)
         keep_best(m_, f"epoch {ep + 1} end")
@@ -201,7 +244,7 @@ def main():
     save_file(export_tensors(model), os.path.join(HERE, "models", f"{a.name}.safetensors"))
     out = dict(side, name=a.name, dims=model.dims, init=a.init, move_data=a.data, move_epochs=a.epochs,
                move_rows=a.rows, head_lr=a.head_lr, trunk_lr=a.trunk_lr, tau=a.tau, beta=a.beta,
-               value_weight=a.value_weight, move_before=m0, move_best=best, move_history=history)
+               value_weight=a.value_weight, td_weight=a.td_weight, td_scale=a.td_scale, td=td if a.td_weight else None, move_before=m0, move_best=best, move_history=history)
     with open(os.path.join(HERE, "models", f"{a.name}.json"), "w") as f:
         json.dump(out, f, indent=1)
 

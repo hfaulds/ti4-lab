@@ -148,6 +148,6 @@ These are added, each `[N]`:
 
 Metadata adds `cands_version` (1). `meta.json` records `cands`, `cand_rows` and `cand_bytes`.
 
-`cand_data.py` reads them for `train_move.py` (TRAINING.md, "Move score head"). It uses only decisions whose rows all lie in one shard (a shard can cut one in two) and that hold no won game.
+`cand_data.py` reads them for `train_move.py` (TRAINING.md, "Move score head"). It uses only decisions whose rows all lie in one shard (a shard can cut one in two) and that hold no won game. With a TD target it joins each decision to the same run's value shards by `game`, `seat` and `round` (`td_returns`).
 
 Size: with `nC-008` a decision has about 10 candidates and 16.5 rows, and a game about 2,000 rows at P = 1. Rows compress to about 125 bytes each, since a decision's ends differ little.

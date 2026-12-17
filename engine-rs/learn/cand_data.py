@@ -11,6 +11,9 @@ Batches hold whole decisions, about `rows` rows each, with:
   dec   [R] the row's decision, 0..ND-1 within the batch;
   cand  [R] the candidate's index in its decision (0..C-1);
   score, cand_score, value_now, final_vp, evaluate, best, chosen as stored.
+  td    [R] with `td=` settings: the decision's TD(lambda) return for the
+        deciding seat (`td_returns`), the same for all its rows; NaN when
+        the game has no sampled position of that seat.
 Validation holds out the same games as data.py (is_val_game on the game id)."""
 import glob
 import os
@@ -85,14 +88,17 @@ def batch_of(b, members, decs):
 
 
 class CandWindow:
-    def __init__(self, dirs, val_keep=0.15, seed=0):
+    def __init__(self, dirs, val_keep=0.15, seed=0, td=None):
+        """td: None, or the Window settings (lam, value_temp, win_discount,
+        win_round) for each decision's TD return, from the value shards
+        (`shard-*`) of the same directories."""
         self.paths = [p for d in dirs for p in cand_paths(d)]
         if not self.paths:
             raise FileNotFoundError(f"no candidate shards in {dirs}")
         # One pass: rows per decision over all shards, and a sample of the
         # held-out games' decisions (kept whole once every count is known).
         rng = np.random.default_rng(seed)
-        total, keys, val = {}, [], []
+        total, keys, val, rounds = {}, [], [], {}
         self.s_cap = self.e_cap = 0
         for p in self.paths:
             t = load_shard(p)
@@ -101,6 +107,8 @@ class CandWindow:
             for k, c in zip(u.tolist(), cnt.tolist()):
                 total[k] = total.get(k, 0) + c
             keys.append((u, cnt))
+            first = torch.zeros(len(u), dtype=torch.long).scatter_(0, inv.flip(0), torch.arange(len(inv)).flip(0))
+            rounds.update(zip(u.tolist(), t["round"][first].tolist()))
             self.s_cap = max(self.s_cap, last_set(t["system_mask"]))
             self.e_cap = max(self.e_cap, last_set(t["edge_mask"]))
             vg = torch.tensor([is_val_game(g) for g in t["game"].tolist()])
@@ -109,12 +117,15 @@ class CandWindow:
                 val.append({k: t[k][keep] for k in INPUTS + LABELS} | {"_k": key[keep], "_n": cnt[inv[keep]]})
             del t
         self.total = total
+        self.td = td_returns(dirs, rounds, **td) if td is not None else None
         self.decisions = sum(int((torch.tensor([total[k] for k in u.tolist()]) == c).sum()) for u, c in keys)
         v = {k: torch.cat([x[k] for x in val]) for k in val[0]}
         whole = torch.tensor([total[k] for k in v["_k"].tolist()]) == v.pop("_n")
-        _, inv = torch.unique(v.pop("_k"), return_inverse=True)
+        _, inv = torch.unique(v["_k"], return_inverse=True)
         ok, _ = usable_rows(v["score"], inv, whole)
-        self.val = trim({k: x[ok] for k, x in v.items()}, self.s_cap, self.e_cap)
+        if self.td is not None:
+            v["td"] = td_of(v["_k"], self.td)
+        self.val = trim({k: x[ok] for k, x in v.items() if k != "_k"}, self.s_cap, self.e_cap)
         _, self.val["_d"] = torch.unique(inv[ok], return_inverse=True)
 
     def val_batches(self, rows=2048):
@@ -123,14 +134,14 @@ class CandWindow:
         yield from pack(b, d, range(int(d.max()) + 1), rows)
 
     def train_batches(self, rows, group=4, seed=0, workers=3):
-        stream = CandStream(self.paths, self.total, self.s_cap, self.e_cap, rows, group, seed)
+        stream = CandStream(self.paths, self.total, self.s_cap, self.e_cap, rows, group, seed, self.td)
         return DataLoader(stream, batch_size=None, num_workers=workers, prefetch_factor=4,
                           multiprocessing_context="spawn", persistent_workers=False)
 
 
 class CandStream(IterableDataset):
-    def __init__(self, paths, total, s_cap, e_cap, rows, group, seed):
-        self.paths, self.total, self.s_cap, self.e_cap = paths, total, s_cap, e_cap
+    def __init__(self, paths, total, s_cap, e_cap, rows, group, seed, td=None):
+        self.paths, self.total, self.s_cap, self.e_cap, self.td = paths, total, s_cap, e_cap, td
         self.rows, self.group, self.seed = rows, group, seed
 
     def __iter__(self):
@@ -146,12 +157,52 @@ class CandStream(IterableDataset):
                 ok, inv = usable(t, self.total)
                 keep = ok & ~torch.tensor([is_val_game(g) for g in t["game"].tolist()])
                 parts.append({k: t[k][keep] for k in INPUTS + LABELS})
+                if self.td is not None:
+                    parts[-1]["td"] = td_of(decision_keys(t)[keep], self.td)
                 invs.append(inv[keep] + off)
                 off += int(inv.max()) + 1
                 del t
             b = trim({k: torch.cat([p[k] for p in parts]) for k in parts[0]}, self.s_cap, self.e_cap)
             _, inv = torch.unique(torch.cat(invs), return_inverse=True)
             yield from pack(b, inv, rng.permutation(int(inv.max()) + 1).tolist(), self.rows)
+
+
+def td_returns(dirs, rounds, lam=0.7, value_temp=40.0, win_discount=1.0, win_round=6):
+    """{decision key: TD(lambda) return of the deciding seat} for decisions
+    keyed as `decision_keys`, with their rounds in `rounds`. The rule is
+    data.py's: the successor is the seat's first sampled position (value
+    shards) in a later round, and the return is (1 - lam) * V(succ) +
+    lam * G(succ), V the playing network's shares and G that position's
+    TD(lambda) target. Without a successor, the seat's (discounted) result.
+    Seats are rotated in the shards, so index 0 is the seat's own."""
+    from data import Window
+    out = {}
+    keys = np.array(list(rounds.keys()), dtype=np.int64)
+    game, ply_seat = keys >> 24, keys & ((1 << 24) - 1)
+    seat, rnd = ply_seat & 7, np.array([rounds[k] for k in keys.tolist()], dtype=np.int64)
+    for d in dirs:
+        w = Window([d], target="td", lam=lam, value_temp=value_temp, val_keep=0.0, win_discount=win_discount,
+                   win_round=win_round)
+        g = (w.L["gid"].long() * 8 + w.L["seat"].long()).numpy()
+        r = w.L["round"].long().numpy()
+        order = np.lexsort((w.L["ply"].numpy(), g))
+        K, R = g[order], r[order]
+        G, V = w.target[order, 0].numpy(), w.scorer[order, 0].numpy()
+        q = game * 8 + seat
+        at = np.searchsorted(K * 1000 + R, q * 1000 + rnd + 1, side="left")
+        has = (at < len(K)) & (K[np.minimum(at, len(K) - 1)] == q)
+        last = np.searchsorted(K, q, side="right") - 1
+        seen = (last >= 0) & (K[np.maximum(last, 0)] == q)
+        a = np.minimum(at, len(K) - 1)
+        val = np.where(has, (1 - lam) * V[a] + lam * G[a], G[np.maximum(last, 0)])
+        for k, x, ok in zip(keys.tolist(), val.tolist(), seen.tolist()):
+            if ok:
+                out[k] = x
+    return out
+
+
+def td_of(key, td):
+    return torch.tensor([td.get(k, float("nan")) for k in key.tolist()], dtype=torch.float32)
 
 
 def per_candidate(x, dec, cand, nd, nc):

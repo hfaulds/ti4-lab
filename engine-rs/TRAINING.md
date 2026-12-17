@@ -607,4 +607,12 @@ Validation on held-out decisions. Regret is the VP of the blend's best minus tha
 **Findings.**
 - The network alone now chooses actions as well as the blend; `evaluate` is no longer needed at that choice.
 - Even the frozen-trunk head, with three times the regret, plays level. The blend's small differences barely matter to results.
-- Open: what the head should learn from once it plays. It copies the blend, so in self-play it needs a target of its own, such as candidates' TD values from the games that follow. Candidates for the other decisions could be recorded too, to remove the blend there.
+- Open: what the head should learn from once it plays. It copies the blend, so in self-play it needs a target of its own. Candidates for the other decisions could be recorded too, to remove the blend there.
+
+**TD target.** `train_move.py --td-weight w` (with `--td-scale`, 17.9 VP per unit of share, and the usual `--lam`, `--value-temp`, `--win-discount`, `--win-round`) mixes a target from the network and the game into the blend's: each candidate's target is `(1 − w) × cand_score + w × td_scale × q`.
+- For a candidate not played, `q` is the playing network's share for it (`value_now[0]`, mean over its ends).
+- For the candidate played, `q` is the decision's TD(λ) return from the rest of the game.
+
+No new recording is needed. Candidate and value shards of one run share `game` (the seed), `seat`, `ply` and `round`. `cand_data.py` `td_returns` takes the return from the run's value shards by `data.py`'s rule: the seat's first sampled position in a later round, `(1 − λ) V + λ G` there, or the seat's discounted result if there is none. On `cands-nC008` every decision gets one. For the candidates played, the return correlates 0.78 with the network's value and is 0.009 share below it on average, with a standard deviation of 0.14 share (about 2.5 VP at scale 17.9). Under a TD target the checkpoint kept is the lowest validation loss, not the closest to the blend.
+
+A 1-epoch check at w = 0.5 ran end to end: agreement with the blend 73.7%, regret 0.019 VP. It was not gated.

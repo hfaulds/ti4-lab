@@ -615,4 +615,15 @@ Validation on held-out decisions. Regret is the VP of the blend's best minus tha
 
 No new recording is needed. Candidate and value shards of one run share `game` (the seed), `seat`, `ply` and `round`. `cand_data.py` `td_returns` takes the return from the run's value shards by `data.py`'s rule: the seat's first sampled position in a later round, `(1 − λ) V + λ G` there, or the seat's discounted result if there is none. On `cands-nC008` every decision gets one. For the candidates played, the return correlates 0.78 with the network's value and is 0.009 share below it on average, with a standard deviation of 0.14 share (about 2.5 VP at scale 17.9). Under a TD target the checkpoint kept is the lowest validation loss, not the closest to the blend.
 
-A 1-epoch check at w = 0.5 ran end to end: agreement with the blend 73.7%, regret 0.019 VP. It was not gated.
+`mv-003`: as `mv-002` (6 epochs, trunk lr 1e-4, from `nC-008`) with `--td-weight 0.5`. Best by validation loss at epoch 5. Agreement with the blend 74%, regret 0.020 VP: between the frozen-trunk head and the value head alone. Value head drift 0.0011 MSE (`mv-002` 0.0002). Rust matches PyTorch (move score 3.3e-6).
+- Gated against `mv-002`, both `moveHead=1`, seeds 9,520,000+: **rejected at 100 seeds, −0.140 ± 0.065 wins per game, VP −0.43 ± 0.10.**
+- Likely why: half the target is the network's own value of each candidate, which alone is the weaker netShare-1 ranking (regret 0.024). The TD return corrects only the played candidate, and is too noisy (about 2.5 VP standard deviation) to pull the ranking back over 128,000 decisions.
+
+`mv-004`: the advantage variant (`--td-mode advantage --td-weight 1.0`). Every candidate's target stays the blend's score; the played one's gets `td_scale × (return − value)` added; the listwise term stays on the blend. Otherwise as `mv-003`.
+- Validation loss fell only from 0.71 to 0.64 and was lowest at epoch 3 batch 600, then rose: the return's noise is most of the target's variance, and the head starts to fit it. At the kept checkpoint, agreement with the blend was 77%, regret 0.017 VP. Value head drift 0.0029 MSE. Rust matches PyTorch (1.4e-6).
+- Gated against `mv-002`, seeds 9,530,000+: **rejected at 300 seeds, −0.020 ± 0.037 wins per game, VP −0.18 ± 0.06.**
+
+**Findings, TD target.**
+- Neither variant beats copying the blend. Adding the game's returns to one run's candidates mostly adds noise, and makes the head a less exact copy of the blend (regret 0.017–0.020 against `mv-002`'s 0.0009), which costs VP.
+- One run gives 128,000 decisions, each return with a standard deviation of about 2.5 VP, against score gaps of about 0.05 VP. That is too few to learn corrections that small.
+- `mv-002` stays the move-head network. The TD target may still pay in a self-play loop, where returns accumulate over many generations, or at a small weight (0.1–0.2) as a regulariser. Neither has been tried.

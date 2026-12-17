@@ -241,17 +241,21 @@ Each is measured in `engine-rs/TRAINING.md` and left switched off.
 - **Strength has come from the network and its training,** not from search on top of it: the TD loop (+0.16, then +0.22 against `scorer`), and discounting late wins (+0.07 more).
 - **Validation error is not strength.** v7, warm-td and pol-020 all predicted better and played worse or no better. Only games decide.
 - **The gate's noise was as big as the gains.** Half of the earlier loops' kept generations were luck. The sequential gate fixes that, at the cost of more games.
+- **A bigger network did not help.** 3.6× the parameters, trained on all the data and then on its own games, stayed 0.15 wins per game behind the small one (below).
 
-### A bigger network (in progress, 16 December)
+### A bigger network: no gain (16–17 December)
 
-The network's size can now be set in training and is read by Rust from the model's metadata. `big-001` is 128 wide with 4 rounds of message passing and a 512 → 256 trunk: 1.43M parameters, against 0.40M. It is trained from scratch on every position recorded so far (117M, from 59 data folders), for two epochs with the late-win discount, at about 8,400 positions a second, about 7 hours. In the bot it costs 553 µs per position, encoding included, against 355 µs for the current size.
+The network's size can now be set in training and is read by Rust from the model's metadata. `big-001` is 128 wide with 4 rounds of message passing and a 512 → 256 trunk: 1.43M parameters, against 0.40M. It was trained from scratch on every position recorded so far (117M, from 59 data folders), for two epochs with the late-win discount, at about 8,400 positions a second, 7 hours. In the bot it costs 553 µs per position, encoding included, against 355 µs for the current size.
 
-Half way through, its validation numbers are not better than `nC-008`'s, but they are measured on a broader, harder mix of games, and the learning rate has not yet come down. When training ends, `learn/after_big.sh` checks the Rust export against PyTorch, measures its scale and speed, and gates it against `nC-008`.
+On held-out games it predicted about as well as `nC-008`, and it lost to it: the gate rejected it at 100 seeds, −0.14 ± 0.06 wins per game.
+
+A self-play loop then ran overnight from big-001, 19 generations of about 30 minutes, each tracked against `nC-008`. One generation was kept, `big-005` (+0.11 ± 0.04 over big-001), but it was still −0.15 ± 0.05 behind `nC-008`. Nothing passed in the 15 generations after it.
+
+Size is not the bottleneck. The small network's edge more likely comes from its long history: 37 generations trained on its own play and gated, 17 of them kept, which one night of training does not replace.
 
 ## What's next
 
-- **The bigger network's gate result,** and, if it passes, whether the self-play loop continues with it.
-- **Run the loop overnight with the sequential gate** and `--win-discount 0.85` as the default.
+- **Run the loop overnight from `nC-008`** with the sequential gate and `--win-discount 0.85` as the default. It has not been run from the best network yet.
 - **Better inputs and targets:** threat and reach features, value heads that agree with each other from every seat's view, a refreshed policy head.
 - **Strategy cards by the network** over several generations of self-play with random picks, so it learns from its own choices.
 - **Trading without notes and without a margin,** confirmed on more seeds and at tables where every seat trades by shares.

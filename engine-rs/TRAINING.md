@@ -547,3 +547,33 @@ The exact opponent model removes the harm of the second turn (VP −0.16 → −
 - So deeper play-time search is parked.
 - Strength has come from the network (the TD loop, discounting late wins), and more is likely to come from there: its size and encoding, more varied self-play, targets, or search used in training.
 - Search within my own turn (production, secondaries), where decisions follow each other and are made by simpler rules than the action choice, is still untried.
+
+### A bigger network (2026-12-16 to 17)
+
+The sizes are now settings: `train.py --width --rounds --h1 --h2`, kept in the model's sidecar, read by Rust from `meta["dims"]`. `--val-keep` sets the share of validation positions sampled.
+
+| Size (width, rounds, trunk) | Parameters | µs per position, network / with encoding |
+|---|---|---|
+| 64, 3, 256→128 (nC-008) | 0.40M | 85 / 355 |
+| 96, 4, 512→256 | | 185 / 455 |
+| 128, 4, 512→256 (`big-001`) | 1.43M | 271–283 / 553 |
+| 128, 6, 768→256 | | 405 / 675 |
+
+**big-001.**
+- Trained from scratch on all 59 data folders except `warm-sparse`: 117M positions (105M train), 2 epochs, lr 1e-3 cosine, dropout 0.1, wd 0.05, `--win-discount 0.85`, `--val-keep 0.015`. 8,400 positions a second on MPS, 7 hours.
+- The checkpoint kept, lowest validation loss, was early in epoch 2: error vs result 0.107, VP MAE 1.45, winner 49.3%. That is on a broader validation mix than earlier networks', so not directly comparable.
+- Rust matches PyTorch (max diff 8.3e-7 value, 2.2e-6 policy). learnedScale 27.6.
+- `learn/after_big.sh` gated it against `nC-008` (netShare 0.427, scale 17.9), seeds 9,400,000+: **rejected at 100 seeds, −0.140 ± 0.062 wins per game, VP −0.32 ± 0.10.**
+
+**Self-play from big-001** (`loop2.py --best big-001 --prefix big --share 0.427 --win-discount 0.85 --dropout 0.1 --base nC-009 nC-010 nC-011 --track-bot <nC-008>`, 21:21 to 07:15). New options: `--dropout`, and `--track-bot`, which kept networks are tracked against (default `scorer`).
+- 19 generations (big-002 to big-020), 26–43 minutes each: self-play 1,200 games in about 11 minutes, training 7–12 minutes, the sequential gate the rest.
+- Kept: `big-005` only, +0.108 ± 0.038 over big-001 (250 seeds). At netShare 0.527 it was rejected at the cap (+0.019).
+- `big-005` vs `nC-008`, 150 seeds: **−0.153 ± 0.052 wins per game, VP −0.36.**
+- Of the other 18, four ran to the 800-seed cap slightly ahead (+0.015 to +0.040); the rest were rejected between −0.11 and +0.004.
+
+**Findings.**
+- The bigger network is no stronger, even after a night of its own self-play. Self-play improved it once, then plateaued 0.15 wins per game below `nC-008`.
+- Capacity is not what limits the network now. `nC-008`'s strength comes from 37 generations of training on its own play and gating (17 of them kept), which a fresh network does not catch up on in one night.
+- The size settings stay; the default remains 64, 3, 256→128.
+- Next: the overnight loop from `nC-008` with the sequential gate and the late-win discount, which has not been run yet; then better inputs (threat and reach features).
+

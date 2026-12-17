@@ -111,6 +111,8 @@ ap.add_argument("--gate-delta", type=float, default=0.05, help="win diff per gam
 ap.add_argument("--gate-max-seeds", type=int, default=800)
 ap.add_argument("--track-seeds", type=int, default=150)
 ap.add_argument("--lr", type=float, default=1e-4)
+ap.add_argument("--dropout", type=float, default=0.3)
+ap.add_argument("--track-bot", default="scorer", help="what a kept network is tracked against")
 ap.add_argument("--threads", type=int, default=10)
 ARGS = ap.parse_args()
 
@@ -138,7 +140,7 @@ while True:
         name = f"{ARGS.prefix}-{g:03d}"
         window = ARGS.base + gens[-ARGS.window:]
         run([PY, os.path.join(HERE, "train.py"), "--name", name, "--data", *window, "--target", "td", "--lam", "0.7",
-             "--epochs", "1", "--lr", str(ARGS.lr), "--dropout", "0.3", "--wd", "0.05", "--group", "32",
+             "--epochs", "1", "--lr", str(ARGS.lr), "--dropout", str(ARGS.dropout), "--wd", "0.05", "--group", "32",
              "--init", os.path.join(HERE, "models", f"{best}.pt"),
              "--win-discount", str(ARGS.win_discount)], out=os.path.join(HERE, f"logs/{name}.train"))
         with open(os.path.join(HERE, "models", f"{name}.json")) as f:
@@ -164,7 +166,7 @@ while True:
             if rec.get("gate_up", {}).get("accept"):
                 share = up
             # 5. track against the old model
-            rec["vs_old"] = arena(bot(best, best_scale, share), "scorer", ARGS.track_seeds,
+            rec["vs_old"] = arena(bot(best, best_scale, share), ARGS.track_bot, ARGS.track_seeds,
                                   6_000_000 + g * 1_000, os.path.join(HERE, f"logs/{name}.old.jsonl"))
     except Exception as e:  # keep going: a failed generation is logged and skipped
         rec["error"] = str(e)[-1500:]

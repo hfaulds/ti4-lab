@@ -34,7 +34,14 @@ compared with what the network expected of it,
   cand_score + w * td_scale * (return - q), for the played candidate only.
 
 The listwise term then stays on the blend alone, so the noisy return
-reaches the head only through the MSE. With --trunk-lr above 0 the whole network trains
+reaches the head only through the MSE.
+
+With --rescore-share s and --rescore-scale k the blend is recomputed with
+the --init network instead of the recording one, so a network that did not
+play the games can get its own move head from them: each end's score
+becomes s * k * value[0] + (1 - s) * evaluate / --rescore-vp (the scorer's
+blend without plan or win bonus, in VP), and value_now becomes the init
+network's shares. With --trunk-lr above 0 the whole network trains
 too, and the value and vp heads are held to the recording network's outputs
 on the same positions (value_now) so they stay as they were:
 
@@ -107,12 +114,25 @@ def picks(p, t, mask):
     return float((pick == best).sum()), float((tb[r, best] - t[r, pick]).sum())
 
 
-def evaluate(model, win, dev, tau, beta, td_weight=0.0, td_scale=17.9, td_mode="mix"):
+def rescorer(net, share, scale, vp, dev):
+    """A batch hook: the blend recomputed with `net` (module docstring)."""
+    def prep(b):
+        with torch.no_grad():
+            v, _ = net(*[b[k].to(dev) for k in INPUTS])
+        v = v.cpu()
+        b["value_now"] = v
+        b["cand_score"] = share * scale * v[:, 0] + (1 - share) * b["evaluate"] / vp
+        return b
+    return prep
+
+
+def evaluate(model, win, dev, tau, beta, td_weight=0.0, td_scale=17.9, td_mode="mix", prep=lambda b: b):
     model.eval()
     tot, n = {}, 0
     add = lambda k, x: tot.__setitem__(k, tot.get(k, 0.0) + float(x))
     with torch.no_grad():
         for b in win.val_batches():
+            b = prep(b)
             v, vp, m = heads(model, b, dev)
             loss, p, t, mask, mse, ce = move_loss(m, b, dev, tau, beta, td_weight, td_scale, td_mode)
             nd = len(p)
@@ -160,6 +180,9 @@ def main():
     ap.add_argument("--td-mode", choices=["mix", "advantage"], default="mix",
                     help="mix: the network's values replace the blend's by --td-weight; advantage: the played "
                          "candidate's advantage is added to the blend's")
+    ap.add_argument("--rescore-share", type=float, help="recompute the blend with --init at this netShare")
+    ap.add_argument("--rescore-scale", type=float, help="... and this learnedScale")
+    ap.add_argument("--rescore-vp", type=float, default=19.0, help="... and weights.vp")
     ap.add_argument("--td-scale", type=float, default=17.9, help="VP per unit of result share in that target")
     ap.add_argument("--lam", type=float, default=0.7)
     ap.add_argument("--value-temp", type=float, default=40.0)
@@ -191,13 +214,16 @@ def main():
     assert all(k.startswith("move.") for k in missing) and not unexpected, (missing, unexpected)
     model.to(dev)
     frozen = None
-    if a.trunk_lr > 0:
-        # The starting network, to hold the vp head to (value_now holds the value head).
+    if a.trunk_lr > 0 or a.rescore_share is not None:
+        # The starting network, to hold the vp head to (value_now holds the
+        # value head), and to rescore with.
         frozen = ValueNet(**dims, own_proj=own_proj_from_schema(schema), **sizes)
         frozen.load_state_dict(torch.load(init)["model"])
         frozen.to(dev).eval()
         for p_ in frozen.parameters():
             p_.requires_grad_(False)
+    prep = (rescorer(frozen, a.rescore_share, a.rescore_scale, a.rescore_vp, dev)
+            if a.rescore_share is not None else (lambda b: b))
     head = list(model.move.parameters())
     rest = [p_ for n_, p_ in model.named_parameters() if not n_.startswith("move.")]
     for p_ in rest:
@@ -206,7 +232,7 @@ def main():
     opt = torch.optim.AdamW(groups, weight_decay=a.wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 
-    m0 = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode)
+    m0 = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode, prep)
     print("before", json.dumps({k: round(v, 4) for k, v in m0.items()}), flush=True)
     ckpt = os.path.join(HERE, "models", f"{a.name}.pt")
     history, best = [], None
@@ -226,6 +252,7 @@ def main():
         t1 = time.time()
         tl, nb, nrows = torch.zeros((), device=dev), 0, 0
         for b in win.train_batches(a.rows, seed=ep):
+            b = prep(b)
             v, vp, m = heads(model, b, dev)
             loss, *_ = move_loss(m, b, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode)
             if frozen is not None:
@@ -239,7 +266,7 @@ def main():
             nb += 1
             nrows += len(b["score"])
             if a.eval_every and nb % a.eval_every == 0:
-                m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode)
+                m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode, prep)
                 keep_best(m_, f"epoch {ep + 1} batch {nb}")
                 model.train() if a.trunk_lr > 0 else model.eval()
                 print(f"  epoch {ep + 1} batch {nb} train {tl.item() / nb:.4f} val mse {m_['mse']:.4f} "
@@ -249,7 +276,7 @@ def main():
                       flush=True)
         sched.step()
         dt = time.time() - t1
-        m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode)
+        m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode, prep)
         m_.update(epoch=ep + 1, train_loss=tl.item() / max(nb, 1), epoch_s=round(dt, 1))
         history.append(m_)
         keep_best(m_, f"epoch {ep + 1} end")
@@ -260,7 +287,9 @@ def main():
     save_file(export_tensors(model), os.path.join(HERE, "models", f"{a.name}.safetensors"))
     out = dict(side, name=a.name, dims=model.dims, init=a.init, move_data=a.data, move_epochs=a.epochs,
                move_rows=a.rows, head_lr=a.head_lr, trunk_lr=a.trunk_lr, tau=a.tau, beta=a.beta,
-               value_weight=a.value_weight, td_weight=a.td_weight, td_scale=a.td_scale, td_mode=a.td_mode, td=td if a.td_weight else None, move_before=m0, move_best=best, move_history=history)
+               value_weight=a.value_weight, td_weight=a.td_weight, td_scale=a.td_scale, td_mode=a.td_mode,
+               rescore=dict(share=a.rescore_share, scale=a.rescore_scale, vp=a.rescore_vp) if a.rescore_share is not None else None,
+               td=td if a.td_weight else None, move_before=m0, move_best=best, move_history=history)
     with open(os.path.join(HERE, "models", f"{a.name}.json"), "w") as f:
         json.dump(out, f, indent=1)
 

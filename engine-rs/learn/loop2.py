@@ -114,6 +114,10 @@ ap.add_argument("--lr", type=float, default=1e-4)
 ap.add_argument("--dropout", type=float, default=0.3)
 ap.add_argument("--track-bot", default="scorer", help="what a kept network is tracked against")
 ap.add_argument("--threads", type=int, default=10)
+ap.add_argument("--teacher", help="also distil each generation from this model (train.py --teacher)")
+ap.add_argument("--teacher-weight", type=float, default=0.5)
+ap.add_argument("--cands", type=float, default=0.0,
+                help="also record this share of action choices' candidates in self-play (FORMAT.md, \"Candidate shards\")")
 ARGS = ap.parse_args()
 
 end = deadline(ARGS.until)
@@ -131,7 +135,8 @@ while True:
         data = f"learn/data/{ARGS.prefix}-{g:03d}"
         run([os.path.join(BIN, "selfplay"), "--bots", bot(best, best_scale, share, ARGS.temperature),
              "--games", str(ARGS.games), "--first-seed", str(4_000_000 + g * 10_000), "--threads", str(ARGS.threads),
-             "--sample-every", str(ARGS.sample_every), "--out", data], out=os.path.join(HERE, f"logs/{ARGS.prefix}-{g:03d}.selfplay"))
+             "--sample-every", str(ARGS.sample_every), "--out", data,
+             *(["--cands", str(ARGS.cands)] if ARGS.cands else [])], out=os.path.join(HERE, f"logs/{ARGS.prefix}-{g:03d}.selfplay"))
         gens.append(data)
         if dt.datetime.now() >= end:
             log("deadline reached after self-play")
@@ -142,7 +147,8 @@ while True:
         run([PY, os.path.join(HERE, "train.py"), "--name", name, "--data", *window, "--target", "td", "--lam", "0.7",
              "--epochs", "1", "--lr", str(ARGS.lr), "--dropout", str(ARGS.dropout), "--wd", "0.05", "--group", "32",
              "--init", os.path.join(HERE, "models", f"{best}.pt"),
-             "--win-discount", str(ARGS.win_discount)], out=os.path.join(HERE, f"logs/{name}.train"))
+             "--win-discount", str(ARGS.win_discount),
+             *(["--teacher", ARGS.teacher, "--teacher-weight", str(ARGS.teacher_weight)] if ARGS.teacher else [])], out=os.path.join(HERE, f"logs/{name}.train"))
         with open(os.path.join(HERE, "models", f"{name}.json")) as f:
             rec["val"] = {k: v for k, v in json.load(f).get("best", {}).items() if not isinstance(v, (dict, list))}
         # 3. scale

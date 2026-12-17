@@ -577,6 +577,19 @@ The sizes are now settings: `train.py --width --rounds --h1 --h2`, kept in the m
 - The size settings stay; the default remains 64, 3, 256→128.
 - Next: the overnight loop from `nC-008` with the sequential gate and the late-win discount, which has not been run yet; then better inputs (threat and reach features).
 
+**Self-play from bigd-001** (2026-12-17, 17:12 to 19:02; `loop2.py --best bigd-001 --start-gen 30 --prefix bigd --share 0.427 --win-discount 0.85 --dropout 0.1 --base nC-009 nC-010 nC-011 --track-bot <nC-008> --cands 0.5`). `bigd-001` is the big network distilled from `nC-008`: `train.py --teacher nC-008 --teacher-weight 0.7`, from `big-005`, on `nC-005`..`nC-011`, `cards-001` and `big-002`..`big-020` (34.1M positions), 2 epochs, lr 3e-4, dropout 0.1, wd 0.05; best checkpoint at epoch 1 batch 10,000, learnedScale 19.0. Against `nC-008` (seeds 9,450,000+) it was level: rejected at 700 seeds, +0.006 ± 0.025 wins per game, VP +0.09 ± 0.04. Generations take 25–28 minutes, and each also records 1.28M candidate rows (`--cands`, new in `loop2.py`).
+
+| Generation | learnedScale | Gate against bigd-001 |
+|---|---|---|
+| bigd-030 | 22.8 | rejected at 450 seeds, −0.016 ± 0.031, VP −0.14 |
+| bigd-031 | 25.6 | rejected at 150 seeds, −0.047 ± 0.048, VP −0.11 |
+| bigd-032 | 30.1 | rejected at 100 seeds, −0.140 ± 0.067, VP −0.23 |
+| bigd-033 | 20.4 | rejected at 100 seeds, −0.180 ± 0.067, VP −0.38 |
+
+Stopped after four; generation 34's self-play was cut off. Each generation trains from `bigd-001` on a window that grows by its own games, and each is worse than the last. As in the first big loop, TD training on self-play pulls the big network away from where distillation put it, and its learnedScale swings (20–30). Self-play from a distilled big network does not improve it with these settings. Anchoring each generation to `nC-008` with `--teacher` would be the next thing to try.
+
+**With a teacher.** Generation 35 trained the same way, from `bigd-001` on nC-009–011 and bigd-030–033 plus its own games, with `--teacher nC-008 --teacher-weight 0.5`. Its learnedScale was 21.4, and it took 56 minutes. Against `bigd-001` it was accepted at the 800-seed cap: win +0.055 ± 0.023, VP +0.03 ± 0.04. At netShare 0.527 it was rejected at the cap (+0.020 ± 0.023). Its 150-seed tracking match against `nC-008` went the other way: win −0.12 ± 0.054, VP −0.10 ± 0.09. Since `bigd-001` and `nC-008` are level, these two results disagree, and neither is conclusive. A full gate of `bigd-035` against `nC-008` is needed before calling it better. The anchor did stop the decline: this is the first generation from `bigd-001` that did not lose to it. Generation 36's self-play (`data/bigd-036`, complete) was not trained.
+
 
 ### Move score head (2026-12-17)
 
@@ -627,3 +640,14 @@ No new recording is needed. Candidate and value shards of one run share `game` (
 - Neither variant beats copying the blend. Adding the game's returns to one run's candidates mostly adds noise, and makes the head a less exact copy of the blend (regret 0.017–0.020 against `mv-002`'s 0.0009), which costs VP.
 - One run gives 128,000 decisions, each return with a standard deviation of about 2.5 VP, against score gaps of about 0.05 VP. That is too few to learn corrections that small.
 - `mv-002` stays the move-head network. The TD target may still pay in a self-play loop, where returns accumulate over many generations, or at a small weight (0.1–0.2) as a regulariser. Neither has been tried.
+
+**Rescoring.** `train_move.py --rescore-share s --rescore-scale k [--rescore-vp 19]` recomputes the blend with the `--init` network instead of the recording one: each end's score becomes `s × k × value[0] + (1 − s) × evaluate / vp`. So a network that did not play the recorded games, such as a new generation of a loop, can get its own move head from them. Checked: rescoring `cands-nC008` with `nC-008` itself reproduces the recorded scores to 6.6e-6 VP. `loop2.py --cands P` records candidates in every generation's self-play.
+
+**More data for the TD target.** The bigd loop's four generations (below, "A bigger network") recorded 5.1M more candidate rows from `bigd-001`'s games. Rescored with `nC-008` (`--rescore-share 0.427 --rescore-scale 17.90`) and added to `cands-nC008`, that is 439,249 decisions, 3.4 times as many; 6,544 are held out. Every decision gets a TD return.
+- `mv-005`: the advantage target (`--td-mode advantage --td-weight 1.0`), 3 epochs, otherwise as `mv-004` (30 minutes). Validation loss fell only from 0.72 to 0.56. Agreement with the blend stayed 76–79% and regret 0.017–0.023 VP all through: no better than `mv-004` on a third of the data. Rust matches PyTorch (1.9e-6).
+- Gated against `mv-002`, seeds 9,540,000+: **rejected at 150 seeds, −0.060 ± 0.051 wins per game, VP −0.12 ± 0.09.**
+- More data does not make the advantage learnable at full weight: the return's noise is still most of the target.
+- `mv-006`: the same at `--td-weight 0.2`. A close copy of the blend again: agreement 92%, regret 0.0019 VP (`mv-002` 0.0009), value head drift 0.0004 MSE. Rust matches PyTorch (3.8e-6).
+- Gated against `mv-002`, seeds 9,550,000+: **rejected at 150 seeds, −0.073 ± 0.052 wins per game, VP +0.02 ± 0.09.** Not better; on VP level.
+
+**Findings, TD target (all runs).** At weights 1, 0.5 and 0.2, and with 3.4 times the data, the game's returns did not improve on copying the blend: the bigger the weight, the blurrier the copy and the weaker the play. Returns from one decision are too noisy (about 2.5 VP) for corrections of a few hundredths of a VP. If the head is to learn beyond the blend, the signal will have to come from something less noisy than single-game returns, such as the value network trained by the loop and rescored in (`--rescore-*`).

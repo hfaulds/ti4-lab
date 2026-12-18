@@ -134,7 +134,9 @@ pub struct ScorerOptions {
     /// `movement_all`'s, none, the nearest system's all (`turnFleets`, default 3).
     pub turn_fleets: usize,
     /// Whether the turn search also re-scores a candidate with only one fleet
-    /// to try (`turnSingle`, default on); off keeps its 1-ply score.
+    /// to try (`turnSingle`, default off, which keeps its 1-ply score: on,
+    /// which only replays it with the network's production, was 0.09 VP
+    /// per seat worse, TRAINING.md).
     pub turn_single: bool,
 }
 
@@ -189,7 +191,7 @@ pub fn default_scorer() -> ScorerOptions {
         reply_k: 2,
         turn_search: 0,
         turn_fleets: 3,
-        turn_single: true,
+        turn_single: false,
     }
 }
 

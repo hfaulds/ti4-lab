@@ -10,7 +10,8 @@
 //! the nearest system only) is played to the end of the action
 //! over the same combat samples, production chosen by the network as real
 //! play chooses it, and the fleet whose ends have the best mean value is the
-//! candidate's. The candidate's score becomes that mean. In real play the
+//! candidate's. The candidate's score becomes that mean (only for a candidate
+//! with more than one fleet to try, unless `turnSingle=1`). In real play the
 //! movement step then makes the same search, so the bot plays the fleet it
 //! valued.
 use super::*;

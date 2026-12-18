@@ -127,7 +127,7 @@ Candidates are in the bot's order: passing first when it is allowed, then strate
 
 `selfplay --cands P` records a fraction P of each learned scorer seat's action choices, with every candidate's simulated end positions, as `cands-NNNNN.safetensors[.zst]` beside the value shards (`engine/src/learn/cands.rs`). They are for teaching a network to tell one decision's candidates apart, and to stand in for the scorer's blend with `evaluate`. Decisions are sampled by a generator seeded with the game's seed, never the game's own, so recording does not change the games. Only decisions with at least two candidates are kept. The value-shard loader (`data.py`) reads `shard-*` only, so it skips these.
 
-One row per end position: Pass is valued as the current position (one row), and a tactical action has one row per combat sample. Rows of a decision are consecutive and share `game` and `ply`.
+One row per end position: Pass is valued as the current position (one row), and a tactical action has one row per combat sample. Rows of a decision are consecutive and share `game` and `ply`. With the turn search (`turnSearch`), a sampled candidate's fleets are also recorded as a decision of their own: its candidates are the fleets tried, its rows their ends, `chosen` and `best` the best fleet. Its `ply` is `2^20 | (n << 14) | ply` for the n-th such decision at that ply, so that (`game`, `ply`, `seat`) still names one decision; `ply >= 2^20` marks one.
 
 The tensors of a value shard are all present, with these meanings:
 - the position tensors: the end position, encoded for the deciding seat;

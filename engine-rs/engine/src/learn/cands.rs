@@ -53,6 +53,8 @@ struct Recorder {
     p: f64,
     rng: u64,
     ply: i32,
+    /// Extra decisions recorded at this ply so far (`record_extra`).
+    extra: i32,
     decisions: Vec<Decision>,
 }
 
@@ -75,7 +77,13 @@ pub fn take_recorded() -> Vec<Decision> {
 
 /// The number of moves played so far (recorded with each decision).
 pub fn note_ply(ply: usize) {
-    RECORDER.with(|r| r.borrow_mut().ply = ply as i32);
+    RECORDER.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.ply != ply as i32 {
+            r.extra = 0;
+        }
+        r.ply = ply as i32;
+    });
 }
 
 /// Whether to record the decision being made now: false when not
@@ -100,6 +108,26 @@ pub fn record(mut d: Decision) {
     RECORDER.with(|r| {
         let mut r = r.borrow_mut();
         d.ply = r.ply;
+        r.decisions.push(d);
+    });
+}
+
+/// Flag on the `ply` of an extra decision (`record_extra`).
+pub const EXTRA_PLY: i32 = 1 << 20;
+
+/// Records a decision made inside another at the same ply (the turn
+/// search's fleets, scorer/turn.rs). Its `ply` is
+/// `EXTRA_PLY | (n << 14) | ply` for the n-th such decision at this ply
+/// (n < 64, ply < 16384), so that (game, ply, seat) still names one
+/// decision (learn/cand_data.py `decision_keys`).
+pub fn record_extra(mut d: Decision) {
+    RECORDER.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.extra >= 64 || r.ply >= 1 << 14 {
+            return;
+        }
+        d.ply = EXTRA_PLY | (r.extra << 14) | r.ply;
+        r.extra += 1;
         r.decisions.push(d);
     });
 }

@@ -101,27 +101,60 @@ impl ScorerBot {
 
     /// The best fleet from these movement-step states (one per combat
     /// sample, the same position with different dice): its mean value and
-    /// its ends.
-    fn best_movement(&self, starts: &[GameState], id: PlayerId) -> Option<(GameAction, f64, Vec<GameState>)> {
+    /// its ends. With `record`, a sampled self-play decision also records
+    /// the fleets as the candidates of a decision of their own (cands.rs),
+    /// so that the move head learns to value every fleet the search tries.
+    fn best_movement(&self, starts: &[GameState], id: PlayerId, record: bool) -> Option<(GameAction, f64, Vec<GameState>)> {
         let mut best: Option<(GameAction, f64, Vec<GameState>)> = None;
         let mut which = usize::MAX;
         let options = self.movement_options(starts.first()?, id);
         let kinds = options.len();
+        let record = record && kinds >= 2 && self.o.learned.is_some() && self.o.policy_top_k == 0 && cands::sample();
+        // Each tried fleet's ends and their scores, for the record.
+        let mut tried: Vec<(Vec<GameState>, Vec<f64>)> = Vec::new();
         for (k, option) in options.into_iter().enumerate() {
             let Some(ends) = starts.iter().map(|s| self.play_out_movement(s, id, &option)).collect::<Option<Vec<_>>>()
             else {
                 continue;
             };
-            let score = mean_score(&self.action_values(&ends.iter().collect::<Vec<_>>(), id));
+            let scores = self.action_values(&ends.iter().collect::<Vec<_>>(), id);
+            let score = mean_score(&scores);
+            if record {
+                tried.push((ends.clone(), scores));
+            }
             if best.as_ref().is_none_or(|b| score > b.1) {
                 best = Some((option, score, ends));
                 which = k;
             }
         }
+        if record && tried.len() >= 2 {
+            self.record_fleets(starts.first()?, id, &tried);
+        }
         if std::env::var_os("TURN_STATS").is_some() {
             eprintln!("turnstat {} options {} pick {}", if starts.len() > 1 { "contested" } else { "open" }, kinds, which);
         }
         best
+    }
+
+    /// Records the tried fleets as one decision's candidates: every end with
+    /// its score, each fleet's mean as its candidate score, the best as both
+    /// chosen and best.
+    fn record_fleets(&self, start: &GameState, id: PlayerId, tried: &[(Vec<GameState>, Vec<f64>)]) {
+        let ends: Vec<&GameState> = tried.iter().flat_map(|(e, _)| e.iter()).collect();
+        let scores: Vec<f64> = tried.iter().flat_map(|(_, s)| s.iter().copied()).collect();
+        let owner: Vec<i32> = tried.iter().enumerate().flat_map(|(k, (e, _))| std::iter::repeat_n(k as i32, e.len())).collect();
+        let vp = self.o.weights.vp.abs().max(1e-9);
+        let cand_scores: Vec<f32> = tried.iter().map(|(_, s)| (mean_score(s) / vp) as f32).collect();
+        let best = (0..cand_scores.len()).max_by(|&a, &b| cand_scores[a].total_cmp(&cand_scores[b])).unwrap_or(0) as i32;
+        cands::record_extra(cands::Decision {
+            seat: id,
+            round: start.round,
+            ply: 0,
+            rows: self.candidate_rows(&ends, &scores, &owner, id),
+            cand_scores,
+            chosen: best,
+            best,
+        });
     }
 
     /// A tactical candidate valued with its movement searched: the score and ends.
@@ -142,7 +175,7 @@ impl ScorerBot {
         if !self.o.turn_single && self.movement_options(starts.first()?, id).len() < 2 {
             return None;
         }
-        self.best_movement(&starts, id).map(|(_, score, ends)| (score, ends))
+        self.best_movement(&starts, id, true).map(|(_, score, ends)| (score, ends))
     }
 
     /// Real play's movement step under `turnSearch`: the same search from here.
@@ -151,7 +184,7 @@ impl ScorerBot {
         let samples = if contested(state, id, target) { self.o.turn_samples.max(1) } else { 1 };
         let starts: Vec<GameState> =
             (0..samples).map(|sample| reseeded(state, target.wrapping_mul(31).wrapping_add(sample))).collect();
-        self.best_movement(&starts, id).map(|(movement, _, _)| movement)
+        self.best_movement(&starts, id, false).map(|(movement, _, _)| movement)
     }
 
     /// Re-scores the top `turn_search` tactical candidates with their movement searched.

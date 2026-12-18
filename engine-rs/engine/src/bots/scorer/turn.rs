@@ -126,7 +126,7 @@ impl ScorerBot {
 
     /// A tactical candidate valued with its movement searched: the score and ends.
     pub(super) fn searched_tactical(&self, state: &GameState, id: PlayerId, target: SystemKey) -> Option<(f64, Vec<GameState>)> {
-        let samples = if contested(state, id, target) { COMBAT_SAMPLES } else { 1 };
+        let samples = if contested(state, id, target) { self.o.turn_samples.max(1) } else { 1 };
         let starts = (0..samples)
             .map(|sample| {
                 let salt = target.wrapping_mul(31).wrapping_add(sample);
@@ -148,7 +148,7 @@ impl ScorerBot {
     /// Real play's movement step under `turnSearch`: the same search from here.
     pub(super) fn searched_movement(&self, state: &GameState, id: PlayerId) -> Option<GameAction> {
         let target = state.tactical.as_ref()?.system;
-        let samples = if contested(state, id, target) { COMBAT_SAMPLES } else { 1 };
+        let samples = if contested(state, id, target) { self.o.turn_samples.max(1) } else { 1 };
         let starts: Vec<GameState> =
             (0..samples).map(|sample| reseeded(state, target.wrapping_mul(31).wrapping_add(sample))).collect();
         self.best_movement(&starts, id).map(|(movement, _, _)| movement)

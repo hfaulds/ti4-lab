@@ -138,6 +138,9 @@ pub struct ScorerOptions {
     /// which only replays it with the network's production, was 0.09 VP
     /// per seat worse, TRAINING.md).
     pub turn_single: bool,
+    /// Combat samples the turn search plays each fleet over in a contested
+    /// system (`turnSamples`, default `COMBAT_SAMPLES`, 4).
+    pub turn_samples: i32,
 }
 
 pub const DEFAULT_NETWORK: &str = "v4-td-large";
@@ -192,6 +195,7 @@ pub fn default_scorer() -> ScorerOptions {
         turn_search: 0,
         turn_fleets: 3,
         turn_single: false,
+        turn_samples: COMBAT_SAMPLES,
     }
 }
 

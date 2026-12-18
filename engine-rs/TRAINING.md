@@ -764,10 +764,14 @@ A fourth fleet, every ship from the nearest system only (`turnFleets=4`), agains
 
 Wider target lists under the search (`targets=12,attacks=5` against the default 8 and 3, both `turnSearch=20`), 600 seeds from 9,750,000: −0.004 ± 0.024 wins per game, VP −0.00 ± 0.03, at 23.4 against 20.6 ms per decision. The default targets already hold the moves worth searching.
 
+**Skipping one-fleet candidates** (`turnSingle=0`): a tactical candidate with only one fleet to try keeps its 1-ply score instead of being played out again with the network's production. Against `turnSingle=1`, both `turnSearch=20`, 600 seeds from 9,760,000: +0.025 ± 0.025 wins per game, VP +0.11 ± 0.04, at 18.9 against 20.6 ms per decision. Likely because re-scoring only ever raises a candidate's score, so re-scoring the one-fleet ones lifted tactical actions over passing and strategic actions for nothing. A confirmation on fresh seeds is running.
+
 What the search does (`turnSearch=3`, 20 seeds): 17% of searched movement steps pick a fleet other than the rule's (most often no ships: activating to produce in place), 7.5% of action choices change, and a re-scored candidate's score rises by 0.017 VP on average (never falls, since the rule's fleet is among those tried).
 
 Why this search works where looking ahead over other players' turns did not: the fleet is my own choice, made with full information about the position, and the alternatives are valued on the same dice. The network's value of a position already averages over what the others will do; it cannot average over what I will do in this action, since that is what the bot is choosing.
 
 **Against the best blend.** `mvbn-003` with `netOnly=1,turnSearch=20` and network cards and trades, against `bnet-002` blended at 0.527 with network cards and trades, 600 seeds from 9,730,000: **+0.082 ± 0.028 wins per game, VP +0.19 ± 0.04** (24.6 against 9.3 ms per decision, with the loop running alongside). The network alone with the fleet searched is now the strongest bot: `scorer:learned=mvbn-003,netShare=0.527,learnedScale=23.80,netOnly=1,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20`.
 
-From round 4 on, the network-only loop plays its self-play and both sides of its gates with `turnSearch=20`, so the network learns from games played with the search.
+From round 4 on, the network-only loop plays its self-play and both sides of its gates with `turnSearch=20`, so the network learns from games played with the search. Round 4 (nl-004; value net vmse_result 0.1090 on a validation set that now includes search games, head agree 91.4%, regret 0.0021) ran to the cap against `mvbn-003`: +0.007 ± 0.024 wins per game, VP −0.01 ± 0.04, not kept. Self-play with the search took 59 minutes against 14 without (with other matches alongside), so a round now takes about 3 hours.
+
+Four rounds of heads level with `mvbn-003` point at the target: each copies a blend that is 47% `evaluate`. `mvs-001` tests moving it toward the network: `mvbn-003`'s recipe on `bnet-002` (head from `mvbn-003`, 1 epoch, bnet-001–006 candidates, anchored on bnet-002–004), but rescored at netShare 0.627. Agree 92.7%, regret 0.0018 VP.

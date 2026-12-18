@@ -105,6 +105,11 @@ pub struct ScorerOptions {
     /// win/loss bonus and any plan term), instead of blending the value
     /// head with `evaluate`. Other decisions are unchanged.
     pub move_head: bool,
+    /// Rust only (engine-rs/TRAINING.md, "The network alone"; `netOnly=1`):
+    /// with a learned model that has a move-score head, every valuation
+    /// (`value`, `values`, the action choice) uses that head in place of the
+    /// blend, so `evaluate` is consulted only for eliminated seats.
+    pub net_only: bool,
     /// Rust only (engine-rs/TRAINING.md, "Search"; `search=<simulations>`):
     /// when set, with a learned model, the action-phase choice is a tree
     /// search over turns (search.rs) with this many simulations beyond the
@@ -165,6 +170,7 @@ pub fn default_scorer() -> ScorerOptions {
         trade_notes: true,
         net_cards: false,
         move_head: false,
+        net_only: false,
         search: None,
         search_c: 1.0,
         lookahead: None,
@@ -342,6 +348,9 @@ impl ScorerBot {
     /// `value` for many positions of the same seat: one batched pass of the
     /// learned network when there is one, else `value` one by one.
     pub fn values(&self, states: &[&GameState], id: PlayerId) -> Vec<f64> {
+        if self.o.net_only && self.score_net().is_some() {
+            return self.scored_values(states, id);
+        }
         let Some(net) = self.o.learned.as_ref() else {
             return states.iter().map(|s| self.value(s, id)).collect();
         };
@@ -381,9 +390,21 @@ impl ScorerBot {
     /// the move-score head's score (VP) scaled to `evaluate`'s units, with
     /// the win/loss bonus and any plan term.
     fn action_values(&self, states: &[&GameState], id: PlayerId) -> Vec<f64> {
-        let Some(net) = self.o.learned.as_ref().filter(|n| self.o.move_head && n.has_move_head()) else {
-            return self.values(states, id);
-        };
+        if (self.o.move_head || self.o.net_only) && self.score_net().is_some() {
+            return self.scored_values(states, id);
+        }
+        self.values(states, id)
+    }
+
+    /// The learned model, if it has a move-score head.
+    fn score_net(&self) -> Option<&Arc<ValueNet>> {
+        self.o.learned.as_ref().filter(|n| n.has_move_head())
+    }
+
+    /// The move-score head's value of each position (VP in `evaluate`'s
+    /// units, with the win/loss bonus and any plan term).
+    fn scored_values(&self, states: &[&GameState], id: PlayerId) -> Vec<f64> {
+        let net = self.score_net().expect("a move-score head");
         let plan = if self.o.plan != 0.0 { self.plans.get(&id) } else { None };
         let encoded: Vec<Encoded> = states
             .iter()
@@ -438,6 +459,17 @@ impl ScorerBot {
 
     fn base_value(&self, state: &GameState, id: PlayerId) -> f64 {
         let weights = &self.o.weights;
+        if self.o.net_only && !state.players[&id].eliminated {
+            if let Some(net) = self.score_net() {
+                let mut e = Encoded::new();
+                encode_with(state, id, &Shared::new(state), &mut e);
+                let mut v = weights.vp * net.evaluate(&e).score as f64;
+                if let Some(winner) = state.winner {
+                    v += if winner == id { 1000.0 } else { -100.0 };
+                }
+                return v;
+            }
+        }
         if self.o.learned.is_some() && !state.players[&id].eliminated {
             let share = self.learned_output(state, id).unwrap().value[0];
             return self.blend_learned(state, id, share);

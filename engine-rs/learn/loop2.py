@@ -65,9 +65,9 @@ def run(cmd, out=None):
     return p.stdout
 
 
-def bot(model, scale, share, temperature=0.0):
+def bot(model, scale, share, temperature=0.0, extra=""):
     spec = f"scorer:learned={model},netShare={share},learnedScale={scale:.2f}"
-    return spec + (f",temperature={temperature}" if temperature else "")
+    return spec + (f",temperature={temperature}" if temperature else "") + (f",{extra}" if extra else "")
 
 
 def measure_scale(model):
@@ -121,6 +121,10 @@ ap.add_argument("--track-bot", default="scorer", help="what a kept network is tr
 ap.add_argument("--threads", type=int, default=10)
 ap.add_argument("--teacher", help="also distil each generation from this model (train.py --teacher)")
 ap.add_argument("--teacher-weight", type=float, default=0.5)
+ap.add_argument("--extra", default="",
+                help="bot options for each new network (and the best once one is kept), e.g. netCards=1,tradeNet=1")
+ap.add_argument("--best-extra", default="", help="bot options for the starting best")
+ap.add_argument("--selfplay-extra", default="", help="bot options added in self-play only, e.g. explorePicks=0.3")
 ap.add_argument("--keep-ties", action="store_true",
                 help="also keep a network whose gate runs to the seed cap ahead on both wins and VP")
 ap.add_argument("--cands", type=float, default=0.0,
@@ -130,6 +134,7 @@ ARGS = ap.parse_args()
 end = deadline(ARGS.until)
 best = ARGS.best
 best_scale = measure_scale(best)
+best_extra = ARGS.best_extra
 share = ARGS.share
 gens = []  # generation data directories, oldest first
 g = ARGS.start_gen
@@ -140,7 +145,7 @@ while True:
     try:
         # 1. self-play
         data = f"learn/data/{ARGS.prefix}-{g:03d}"
-        run([os.path.join(BIN, "selfplay"), "--bots", bot(best, best_scale, share, ARGS.temperature),
+        run([os.path.join(BIN, "selfplay"), "--bots", bot(best, best_scale, share, ARGS.temperature, ",".join(x for x in (ARGS.extra, ARGS.selfplay_extra) if x)),
              "--games", str(ARGS.games), "--first-seed", str(4_000_000 + g * 10_000), "--threads", str(ARGS.threads),
              "--sample-every", str(ARGS.sample_every), "--out", data,
              *(["--cands", str(ARGS.cands)] if ARGS.cands else [])], out=os.path.join(HERE, f"logs/{ARGS.prefix}-{g:03d}.selfplay"))
@@ -164,7 +169,7 @@ while True:
         # 4. gate: the new network at the current share; if it passes, also at share + step
         def gate(new_share, first_seed, tag):
             log(f"gate {name} at netShare {new_share} against {best}")
-            return sprt(bot(name, scale, new_share), bot(best, best_scale, share), first_seed,
+            return sprt(bot(name, scale, new_share, extra=ARGS.extra), bot(best, best_scale, share, extra=best_extra), first_seed,
                         os.path.join(HERE, f"logs/{name}.{tag}.jsonl"), delta=ARGS.gate_delta,
                         max_seeds=ARGS.gate_max_seeds, threads=ARGS.threads, log=log)
         rec["gate"] = gate(share, 5_000_000 + g * 1_000, "gate")
@@ -175,11 +180,11 @@ while True:
             if up > share:
                 rec["gate_up"] = gate(up, 5_500_000 + g * 1_000, "gate-up")
                 rec["share_up"] = up
-            best, best_scale = name, scale
+            best, best_scale, best_extra = name, scale, ARGS.extra
             if rec.get("gate_up", {}).get("accept"):
                 share = up
             # 5. track against the old model
-            rec["vs_old"] = arena(bot(best, best_scale, share), ARGS.track_bot, ARGS.track_seeds,
+            rec["vs_old"] = arena(bot(best, best_scale, share, extra=best_extra), ARGS.track_bot, ARGS.track_seeds,
                                   6_000_000 + g * 1_000, os.path.join(HERE, f"logs/{name}.old.jsonl"))
     except Exception as e:  # keep going: a failed generation is logged and skipped
         rec["error"] = str(e)[-1500:]

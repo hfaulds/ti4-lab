@@ -43,13 +43,15 @@ class Window:
     """A replay window over one or more shard directories (oldest first)."""
 
     def __init__(self, dirs, target="result", lam=0.7, value_temp=40.0, val_keep=0.1, max_shards=None, seed=0,
-                 win_discount=1.0, win_round=6):
+                 win_discount=1.0, win_round=6, evaluate=False):
         self.paths = [p for d in dirs for p in shard_paths(d)][:max_shards]
         self.dir_of = {p: di for di, d in enumerate(dirs) for p in shard_paths(d)}
         if not self.paths:
             raise FileNotFoundError(f"no shards in {dirs}")
         rng = np.random.default_rng(seed)
         lab = {k: [] for k in ("gid", "seat", "ply", "round", "result", "final_vp", "value_now", "present")}
+        if evaluate:  # also carry each row's evaluate (raw scorer units) into the batches
+            lab["evaluate"] = []
         val, self.offsets, n = [], [], 0
         self.s_cap = self.e_cap = 0
         for p in self.paths:
@@ -58,7 +60,7 @@ class Window:
             self.offsets.append(n)
             n += m
             gid = t["game"].long() + (self.dir_of[p] << 40)  # ids are unique per dataset (directory)
-            for k in ("seat", "ply", "round", "result", "final_vp", "value_now"):
+            for k in ("seat", "ply", "round", "result", "final_vp", "value_now") + (("evaluate",) if evaluate else ()):
                 lab[k].append(t[k])
             lab["gid"].append(gid)
             lab["present"].append(t["players"][:, :, 0] > 0)
@@ -80,6 +82,8 @@ class Window:
         self.target = td_targets(L, self.scorer, lam, goal) if target == "td" else goal
         self.lab = dict(target=self.target, winner=self.winner, final_vp=L["final_vp"], round=L["round"].long(),
                         is_val=self.is_val, result=res, scorer=self.scorer)
+        if evaluate:
+            self.lab["evaluate"] = L["evaluate"]
         self.val = self._attach({k: torch.cat([v[k] for v in val]) for k in val[0]}) if val else None
 
     def _attach(self, b):
@@ -117,7 +121,7 @@ def attach(b, lab, s_cap, e_cap):
         b[k] = b[k][:, :s_cap]
     for k in ("edges", "edge_mask"):
         b[k] = b[k][:, :e_cap]
-    for k in ("target", "winner", "final_vp", "round", "result", "scorer"):
+    for k in ("target", "winner", "final_vp", "round", "result", "scorer") + (("evaluate",) if "evaluate" in lab else ()):
         b[k] = lab[k][i]
     return b
 

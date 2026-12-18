@@ -47,6 +47,17 @@ on the same positions (value_now) so they stay as they were:
 
   loss = move + value_weight * (MSE(value, value_now) + 0.1 * MSE(vp, vp_init))
 
+With --anchor DIRS (value shard directories; needs --rescore-share) each
+step also takes --anchor-rows positions of every kind, not only the action
+choice's ends, and fits the head to the frozen start network's blend on
+them, with the batch's mean difference removed (the head's level is free):
+
+  loss += anchor_weight * mean((d - mean(d))^2),  d = score - blend
+
+so that the head can stand in for the blend in every decision (the
+scorer's netOnly). --head-from M starts the head from model M's head on
+--init's trunk.
+
 Reports on held-out decisions: how often the head's pick is the recorded
 bot's best, and the regret (VP of the best candidate's score minus that of
 the head's pick, by the recorded scores), beside the same for the value
@@ -61,7 +72,7 @@ import torch.nn.functional as F
 from safetensors.torch import save_file
 
 from cand_data import CandWindow, centred, per_candidate
-from data import HERE, INPUTS
+from data import HERE, INPUTS, Window
 from model import SIZES, ValueNet, export_tensors
 from train import device, load_schema, own_proj_from_schema
 
@@ -191,6 +202,11 @@ def main():
     ap.add_argument("--wd", type=float, default=0.0)
     ap.add_argument("--val-keep", type=float, default=0.15)
     ap.add_argument("--eval-every", type=int, default=0)
+    ap.add_argument("--anchor", nargs="*", default=[],
+                    help="value shard directories: also fit the head to the blend on these positions (needs --rescore-share)")
+    ap.add_argument("--anchor-weight", type=float, default=1.0)
+    ap.add_argument("--head-from", help="start the move head from this model's (models/<name>.pt), on --init's trunk")
+    ap.add_argument("--anchor-rows", type=int, default=512)
     a = ap.parse_args()
 
     dev = device()
@@ -212,13 +228,16 @@ def main():
     model = ValueNet(**dims, own_proj=own_proj_from_schema(schema), move_hidden=a.move_hidden, **sizes)
     missing, unexpected = model.load_state_dict(torch.load(init)["model"], strict=False)
     assert all(k.startswith("move.") for k in missing) and not unexpected, (missing, unexpected)
+    if a.head_from:
+        hf = torch.load(os.path.join(HERE, "models", f"{a.head_from}.pt"))["model"]
+        model.move.load_state_dict({k[len("move."):]: v for k, v in hf.items() if k.startswith("move.")})
     model.to(dev)
     frozen = None
     if a.trunk_lr > 0 or a.rescore_share is not None:
         # The starting network, to hold the vp head to (value_now holds the
         # value head), and to rescore with.
         frozen = ValueNet(**dims, own_proj=own_proj_from_schema(schema), **sizes)
-        frozen.load_state_dict(torch.load(init)["model"])
+        frozen.load_state_dict({k: v for k, v in torch.load(init)["model"].items() if not k.startswith("move.")})
         frozen.to(dev).eval()
         for p_ in frozen.parameters():
             p_.requires_grad_(False)
@@ -232,7 +251,45 @@ def main():
     opt = torch.optim.AdamW(groups, weight_decay=a.wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 
+    awin, anchor_batches = None, None
+    if a.anchor:
+        # Positions of every kind (not only the action choice's ends), so that
+        # the head also stands in for the blend in prompts, production and
+        # card picks (the scorer's netOnly). Target: the blend by the frozen
+        # starting network, absolute, in VP.
+        assert a.rescore_share is not None, "--anchor needs --rescore-share/--rescore-scale"
+        t2 = time.time()
+        awin = Window(a.anchor, target="result", val_keep=0.05, evaluate=True)
+        print(f"anchor: {awin.n} positions, {len(awin.val['target'])} val, in {time.time() - t2:.0f}s", flush=True)
+
+        def anchor_stream():
+            ep = 0
+            while True:
+                for b_ in awin.train_batches(a.anchor_rows, group=32, seed=1000 + ep):
+                    yield b_
+                ep += 1
+        anchor_batches = anchor_stream()
+
+    def anchor_target(b_):
+        with torch.no_grad():
+            v0, _ = frozen(*[b_[k].to(dev) for k in INPUTS])
+        return a.rescore_share * a.rescore_scale * v0[:, 0] + (1 - a.rescore_share) * b_["evaluate"].to(dev) / a.rescore_vp
+
+    def anchor_eval():
+        if awin is None:
+            return {}
+        model.eval()
+        sp = []
+        with torch.no_grad():
+            for b_ in awin.val_batches(2048):
+                _, _, m_ = heads(model, b_, dev)
+                tgt = anchor_target(b_)
+                sp.append(m_ - tgt)
+        d_ = torch.cat(sp)
+        return {"anchor_mse": float(((d_ - d_.mean()) ** 2).mean()), "anchor_offset": float(d_.mean())}
+
     m0 = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode, prep)
+    m0.update(anchor_eval())
     print("before", json.dumps({k: round(v, 4) for k, v in m0.items()}), flush=True)
     ckpt = os.path.join(HERE, "models", f"{a.name}.pt")
     history, best = [], None
@@ -259,6 +316,11 @@ def main():
                 with torch.no_grad():
                     _, vp0 = frozen(*[b[k].to(dev) for k in INPUTS])
                 loss = loss + a.value_weight * (F.mse_loss(v, b["value_now"].to(dev)) + 0.1 * F.mse_loss(vp, vp0))
+            if anchor_batches is not None:
+                ab = next(anchor_batches)
+                _, _, am = heads(model, ab, dev)
+                d_ = am - anchor_target(ab)
+                loss = loss + a.anchor_weight * ((d_ - d_.mean()) ** 2).mean()  # the head's level is free
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -277,6 +339,7 @@ def main():
         sched.step()
         dt = time.time() - t1
         m_ = evaluate(model, win, dev, a.tau, a.beta, a.td_weight, a.td_scale, a.td_mode, prep)
+        m_.update(anchor_eval())
         m_.update(epoch=ep + 1, train_loss=tl.item() / max(nb, 1), epoch_s=round(dt, 1))
         history.append(m_)
         keep_best(m_, f"epoch {ep + 1} end")
@@ -289,6 +352,8 @@ def main():
                move_rows=a.rows, head_lr=a.head_lr, trunk_lr=a.trunk_lr, tau=a.tau, beta=a.beta,
                value_weight=a.value_weight, td_weight=a.td_weight, td_scale=a.td_scale, td_mode=a.td_mode,
                rescore=dict(share=a.rescore_share, scale=a.rescore_scale, vp=a.rescore_vp) if a.rescore_share is not None else None,
+               anchor=dict(data=a.anchor, weight=a.anchor_weight, rows=a.anchor_rows) if a.anchor else None,
+               head_from=a.head_from,
                td=td if a.td_weight else None, move_before=m0, move_best=best, move_history=history)
     with open(os.path.join(HERE, "models", f"{a.name}.json"), "w") as f:
         json.dump(out, f, indent=1)

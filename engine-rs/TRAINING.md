@@ -651,3 +651,82 @@ No new recording is needed. Candidate and value shards of one run share `game` (
 - Gated against `mv-002`, seeds 9,550,000+: **rejected at 150 seeds, −0.073 ± 0.052 wins per game, VP +0.02 ± 0.09.** Not better; on VP level.
 
 **Findings, TD target (all runs).** At weights 1, 0.5 and 0.2, and with 3.4 times the data, the game's returns did not improve on copying the blend: the bigger the weight, the blurrier the copy and the weaker the play. Returns from one decision are too noisy (about 2.5 VP) for corrections of a few hundredths of a VP. If the head is to learn beyond the blend, the signal will have to come from something less noisy than single-game returns, such as the value network trained by the loop and rescored in (`--rescore-*`).
+
+### The network alone (2026-12-17 to 18)
+
+**Goal.** Make the network the only thing the bot consults: no weighting with `evaluate`, and the network also picking strategy cards and trading. A change is kept if it matches the current best (a gate that ends at the seed cap ahead on wins and VP counts), on the view that more training will then take it past.
+
+**`netOnly=1`** (scorer option, Rust only). With a learned model that has a move-score head, every valuation uses that head in place of the blend: the action choice, prompts, production, card picks under `netCards`, and `value` itself. `evaluate` is then called only for eliminated seats. Trading under `tradeNet` already used only the network's result shares. Off by default; the defaults are unchanged.
+
+`mv-002` with `netOnly=1` against `nC-008` (the blend), 300 seeds from 9,581,000, 600 games: **+0.033 ± 0.036 wins per game, VP −0.01 ± 0.06.** Level. The head was trained only on the action choice's candidate ends, yet it serves the other decisions as well as the blend does.
+
+**`mvb-001`**, a move head on `bigd-035`: `train_move.py --init bigd-035 --data data/cands-nC008 data/bigd-030..033 --epochs 2 --trunk-lr 1e-4 --rescore-share 0.427 --rescore-scale 21.4` (439,249 decisions rescored by `bigd-035`, 45 minutes). Validation: agreement with the blend 93.4%, regret 0.0013 VP (value head only: 72.7%, 0.020). Rust matches PyTorch.
+
+`bigd-036`, trained from `bigd-035` on its own window with the `nC-008` teacher, against `bigd-035` (seeds 9,570,000+): rejected at 700 seeds, +0.004 ± 0.024 wins per game, VP −0.05 ± 0.04. Level, not ahead.
+
+`mvb-001` with `netOnly=1` against `bigd-035` (the blend), seeds 9,590,000+: the sequential gate rejected it at 250 seeds (−0.044 ± 0.042). Continued to 600 seeds, 1,200 games: **−0.038 ± 0.027 wins per game, VP −0.06 ± 0.04.** Slightly behind, about 1.4 standard errors, so not adopted. The same recipe on `nC-008` was level. Note that the sequential gate tests for "+0.05 better", so it stops early on networks that are only level; a match against the blend needs a fixed run.
+
+**Anchoring the head to every kind of position.** The move head is trained only on the action choice's candidate ends, yet `netOnly` also uses it for prompts, production and card picks. Measured on ordinary self-play positions (value shards), `mvb-002`'s head differed from the blend with a standard deviation of 1.08 VP, after removing a constant offset of 12.6 VP. On candidate ends its regret is 0.0009 VP. `train_move.py --anchor DIRS --anchor-weight w` adds a loss on value-shard positions: the head against the blend of the frozen starting network (`s·k·v[0] + (1−s)·evaluate/vp`), with the batch's mean difference removed, since the head's level is free (a first try that fitted the level too dropped agreement to 80%). `--head-from M` starts the head from another model's head on `--init`'s trunk. `data.Window(..., evaluate=True)` carries `evaluate` into batches.
+
+| Model | Start | Data (candidates; anchor) | Agree | Regret (VP) | Anchor error (SD, VP) |
+|---|---|---|---|---|---|
+| `mvb-002` | `bigd-035`, 3 epochs | cands-nC008, bigd-031–033, bnet-001 | 94.7% | 0.0009 | 1.08 |
+| `mvb-003` | `mvb-002`, 1 epoch, anchor 0.5 | bigd-033, bnet-001; bigd-035, bnet-001 | 92.5% | 0.0013 | 0.13 |
+| `mvb-004` | `mvb-002`, 1 epoch, anchor 0.5 | cands-nC008, bigd-031–033, bnet-001; bigd-035, bigd-036, bnet-001 | 96.1% | 0.0004 | 0.07 |
+
+With `netOnly=1` against `bigd-035`, the same 600 seeds from 9,600,000 (1,200 games each):
+
+| Bot | Win diff per game | VP per seat |
+|---|---|---|
+| `mvb-002` | −0.018 ± 0.025 | −0.03 ± 0.04 |
+| `mvb-003` (anchored) | **+0.022 ± 0.026** | **+0.07 ± 0.04** |
+
+Anchoring is worth about +0.04 wins per game and +0.10 VP on the same seeds. With it, the network alone ties ahead of the blend. On 600 fresh seeds from 9,650,000, `mvb-003` with `netOnly=1` was +0.027 ± 0.026 wins per game, VP +0.01 ± 0.04; **pooled over 1,200 seeds, +0.024 ± 0.018 wins per game, VP +0.04 ± 0.03.**
+
+**Cards and trading through the network: a loop** (`loop2.py --prefix bnet --best bigd-035 --keep-ties --cands 0.5 --extra netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0 --selfplay-extra explorePicks=0.3 --teacher nC-008`, base nC-009–011, cards-001, bigd-033, bigd-035, bigd-036). Self-play plays the network's card picks (30% random) and trades; each new network is gated with those options against `bigd-035` as it plays now (card preferences, rule trades). New `loop2.py` options: `--extra`, `--best-extra`, `--selfplay-extra`.
+
+| Gen | Scale | Gate vs best (wins, VP) | Kept |
+|---|---|---|---|
+| 1 | 21.1 | +0.021 ± 0.023, −0.00 ± 0.04 (800, cap) | no (VP not ahead) |
+| 2 | 23.8 | **+0.091 ± 0.034, +0.13 ± 0.06 (350, accepted)**; at netShare 0.527: **+0.128 ± 0.040, +0.12 ± 0.07 (250, accepted)** | yes, netShare 0.527; vs `nC-008` (150 seeds): −0.007 ± 0.052, VP −0.04 ± 0.08 |
+| 3 | 19.5 | −0.070 ± 0.048, −0.07 ± 0.07 (200, rejected) | no |
+| 4 | 28.4 | −0.110 ± 0.062, −0.14 ± 0.10 (100, rejected) | no |
+| 5 | 24.0 | −0.055 ± 0.045, −0.19 ± 0.07 (200, rejected) | no |
+
+In gen 1's gate, per game, the network seats accepted 5.2 trade-goods deals, 1.2 swaps and 1.2 support swaps; the rule seats 1.9 swaps and 1.3 support swaps. Mean VP per seat was equal (6.88).
+
+**The network alone on top of `bnet-002`.** `mvbn-001`: `bnet-002`'s trunk with `mvb-004`'s head (`--head-from`), 1 epoch on bigd-032–033 and bnet-001–002 candidates, anchored on bnet-001–002, rescored at netShare 0.527, scale 23.8: agreement 91.5%, regret 0.0017 VP, anchor error 0.17 VP. `mvbn-002`: one more epoch from `mvbn-001` on cands-nC008, bigd-031–033 and bnet-001–002, anchored on bigd-036 and bnet-001–002: agreement 96.3%, regret 0.0004 VP, anchor error 0.066 VP. Both match PyTorch in Rust.
+
+Against `bnet-002` at 0.527 with network cards and trades (both sides `netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0`), the same 600 seeds from 9,610,000:
+
+| Bot | Win diff per game | VP per seat |
+|---|---|---|
+| `mvbn-001`, `netOnly=1` | −0.007 ± 0.027 | −0.05 ± 0.04 |
+| `mvbn-002`, `netOnly=1` | +0.000 ± 0.027 | −0.12 ± 0.04 |
+| `mvbn-002`, `moveHead=1` (cards and prompts by the blend) | −0.017 ± 0.027 | −0.10 ± 0.04 |
+
+The deficit is in the action choice itself, not in the card picks or prompts that `netOnly` adds.
+
+`mvbn-002` with `netOnly=1` on 600 fresh seeds from 9,620,000: −0.005 ± 0.027 wins per game, VP −0.06 ± 0.04. **Pooled over 1,200 seeds (2,400 games): −0.003 ± 0.019 wins per game, VP −0.09 ± 0.03.** The network-only bot wins as often as the blend it copies, but finishes about 0.09 VP lower per seat.
+
+**One turn of lookahead on `bnet-002`** (`lookahead=1,lookaheadTop=4,replyK=0`, both sides with network cards and trades), 300 seeds from 9,630,000: −0.067 ± 0.036 wins per game, VP −0.10 ± 0.06, at 22.3 ms per decision against 5.7. As with `nC-008`, looking ahead over the other players' turns does not help.
+
+**`bnet-002` against `nC-008`.** `bnet-002` at netShare 0.527, scale 23.8, with network cards and trades, against `nC-008` as it has played since 2026-12-16 (0.427, 17.9, card preferences, rule trades), 600 seeds from 9,640,000: **+0.082 ± 0.027 wins per game, VP +0.10 ± 0.04.** The first network clearly stronger than `nC-008`, by about 3 standard errors. The loop's 150-seed tracking match (−0.007 ± 0.052) was noise.
+
+**`mvbn-003`**: a head trained from scratch on `bnet-002` (`--init bnet-002`, 2 epochs, trunk lr 1e-4) on the loop's own candidates only (bnet-001–006, 450k decisions), anchored throughout on bnet-002–004 (weight 0.5), rescored at 0.527 / 23.8. Validation on those games' decisions: agreement 94.5%, regret 0.0011 VP, anchor error 0.11 VP. With `netOnly=1` and network cards and trades, against `bnet-002`:
+
+| Seeds | Win diff per game | VP per seat |
+|---|---|---|
+| 600 from 9,620,000 (`mvbn-002` there: −0.005, −0.06) | +0.048 ± 0.027 | +0.04 ± 0.04 |
+| 600 from 9,660,000 | −0.025 ± 0.027 | −0.01 ± 0.04 |
+| **Pooled, 1,200** | **+0.012 ± 0.019** | **+0.01 ± 0.03** |
+
+The network-only bot on the best network ties ahead of the blend. What made the difference from `mvbn-002` is not settled by one comparison, but `mvbn-003` trained its head on `bnet-002`'s own trunk from the start, on the current bot's games, with the anchor in every epoch.
+
+**The network alone against `nC-008`.** `mvbn-002` with `netOnly=1` and network cards and trades, on the same 600 seeds as `bnet-002` above: +0.042 ± 0.028 wins per game, VP −0.03 ± 0.05. It wins more often than `nC-008`, by about half of `bnet-002`'s margin (+0.082).
+
+**Findings, the network alone.**
+- Strategy cards and trading through the network now pay. After one generation of self-play with network picks (30% random) and trades, `bnet-002` beat `bigd-035` playing the old way (+0.091 wins per game), and was then kept at netShare 0.527: the first rise above 0.427 in any loop. On fresh seeds it beats `nC-008` by +0.082 ± 0.027. `netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0` should be part of the best bot from now on. Later generations (3–5) did not pass.
+- The network can stand alone. A move head distilled from the blend, and anchored on ordinary positions, replaces the blend in every decision (`netOnly=1`) at equal wins: tied ahead of `bigd-035` over 1,200 seeds (+0.024 ± 0.018, VP +0.04 ± 0.03), and, with a head trained on `bnet-002`'s own games (`mvbn-003`), tied ahead of `bnet-002` over 1,200 seeds (+0.012 ± 0.019, VP +0.01 ± 0.03). An earlier head on `bnet-002` (`mvbn-002`, a transplant from `bigd-035`'s) was level on wins but 0.09 VP behind, in the action choice, not the card picks or prompts. Anchoring the head on all kinds of positions mattered: without it the head was off by about 1 VP on positions outside the action choice.
+- With `netOnly`, `evaluate` is no longer consulted in play, so the next step is to train the head past the blend rather than copy it: self-play with the network-only bot, and a target that moves from the blend toward the game's returns as data accumulates (the TD target alone was too noisy at one decision per game, "Move score head").
+- One turn of lookahead hurt again (−0.067). Looking ahead over the other players' turns is not where search will pay; a learned policy for proposing moves before simulation, and search within my own turn, are still untried with these networks.

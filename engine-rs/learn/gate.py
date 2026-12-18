@@ -27,7 +27,7 @@ from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # engine-rs
-ARENA = os.path.join(ROOT, "target", "release", "arena")
+ARENA = os.environ.get("ARENA_BIN") or os.path.join(ROOT, "target", "release", "arena")
 
 
 def paired(lines, a, b):

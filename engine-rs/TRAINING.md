@@ -763,3 +763,7 @@ The first search past one ply that pays, by 5 standard errors. The gain is in th
 What the search does (`turnSearch=3`, 20 seeds): 17% of searched movement steps pick a fleet other than the rule's (most often no ships: activating to produce in place), 7.5% of action choices change, and a re-scored candidate's score rises by 0.017 VP on average (never falls, since the rule's fleet is among those tried).
 
 Why this search works where looking ahead over other players' turns did not: the fleet is my own choice, made with full information about the position, and the alternatives are valued on the same dice. The network's value of a position already averages over what the others will do; it cannot average over what I will do in this action, since that is what the bot is choosing.
+
+**Against the best blend.** `mvbn-003` with `netOnly=1,turnSearch=20` and network cards and trades, against `bnet-002` blended at 0.527 with network cards and trades, 600 seeds from 9,730,000: **+0.082 ± 0.028 wins per game, VP +0.19 ± 0.04** (24.6 against 9.3 ms per decision, with the loop running alongside). The network alone with the fleet searched is now the strongest bot: `scorer:learned=mvbn-003,netShare=0.527,learnedScale=23.80,netOnly=1,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20`.
+
+From round 4 on, the network-only loop plays its self-play and both sides of its gates with `turnSearch=20`, so the network learns from games played with the search.

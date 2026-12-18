@@ -730,3 +730,36 @@ The network-only bot on the best network ties ahead of the blend. What made the 
 - The network can stand alone. A move head distilled from the blend, and anchored on ordinary positions, replaces the blend in every decision (`netOnly=1`) at equal wins: tied ahead of `bigd-035` over 1,200 seeds (+0.024 ± 0.018, VP +0.04 ± 0.03), and, with a head trained on `bnet-002`'s own games (`mvbn-003`), tied ahead of `bnet-002` over 1,200 seeds (+0.012 ± 0.019, VP +0.01 ± 0.03). An earlier head on `bnet-002` (`mvbn-002`, a transplant from `bigd-035`'s) was level on wins but 0.09 VP behind, in the action choice, not the card picks or prompts. Anchoring the head on all kinds of positions mattered: without it the head was off by about 1 VP on positions outside the action choice.
 - With `netOnly`, `evaluate` is no longer consulted in play, so the next step is to train the head past the blend rather than copy it: self-play with the network-only bot, and a target that moves from the blend toward the game's returns as data accumulates (the TD target alone was too noisy at one decision per game, "Move score head").
 - One turn of lookahead hurt again (−0.067). Looking ahead over the other players' turns is not where search will pay; a learned policy for proposing moves before simulation, and search within my own turn, are still untried with these networks.
+
+### The network-only loop (2026-12-18)
+
+`learn/netloop.py`: expert iteration with the network alone. Each round: self-play with the best network-only bot (1,200 games, `explorePicks=0.3`, candidates recorded at 0.5); a new value network by TD over the base data plus the last 4 rounds, from the best's value network, distilled from `nC-008` at 0.5; a new move head on it (`train_move.py --head-from` the best head, 1 epoch, trunk lr 1e-4, the new network's blend rescored at 0.527 as the target, anchored on the last 3 rounds); a sequential gate of the new head against the best, both with `netOnly=1` and network cards and trades. Started from `mvbn-003` on `bnet-002`, with bnet-001–006 as the earlier rounds.
+
+| Round | Value net vmse_result | Head agree / regret (VP) | Gate against `mvbn-003` |
+|---|---|---|---|
+| nl-001 | 0.1085 | 92.0% / 0.0024 | rejected at 300, −0.020 ± 0.038, VP −0.04 |
+| nl-002 | 0.1076 | 93.0% / 0.0017 | rejected at 550, −0.011 ± 0.029, VP −0.02 |
+
+Both level. The value network improves (0.1085 → 0.1076, `bnet-002`'s line was 0.1085 to 0.1105), but a head that copies a blend half of which is `evaluate` does not turn that into better play.
+
+### Search within the turn (2026-12-18)
+
+The 1-ply choice values a tactical action by playing it out with fixed rules: `movement_for`'s fleet (just enough to win the combat or carry the landings, one escort otherwise), `landing_for`, and production by `estimate_best`'s resource-worth heuristic (real play produces by the network). None of those choices is searched.
+
+`turnSearch=<K>` (`engine/src/bots/scorer/turn.rs`, off by default; parity 69/69 and decisions unchanged): the top K tactical candidates by 1-ply score are played out again with the fleet searched. Each of `movement_for`'s fleet, every ship that can reach (`movement_all`), and no ships is played to the end of the action over the same combat samples, production chosen by the network as in real play, and the fleet with the best mean value gives the candidate its score. In real play the movement step makes the same search, so the bot plays the fleet it valued. `turnFleets=<n>` tries only the first n fleets; `TURN_STATS=1` prints what the search picks.
+
+`mvbn-003`, `netOnly=1`, network cards and trades, against itself without the search:
+
+| Setting | Seeds | Win diff per game | VP per seat | ms per decision |
+|---|---|---|---|---|
+| `turnSearch=3` | 600 from 9,700,000 | +0.010 ± 0.027 | +0.06 ± 0.04 | 11.8 vs 6.7 |
+| `turnSearch=20` (every tactical candidate) | 600 from 9,700,000 | +0.058 ± 0.027 | +0.15 ± 0.04 | 14.5 vs 5.3 |
+| `turnSearch=20` | 600 from 9,720,000 | +0.132 ± 0.026 | +0.25 ± 0.04 | 20.3 vs 7.4 |
+| **`turnSearch=20`, pooled** | **1,200** | **+0.095 ± 0.019** | **+0.20 ± 0.03** | 17.4 vs 6.4 |
+| `turnSearch=20,turnFleets=1` (production only) | 600 from 9,700,000 | +0.008 ± 0.026 | −0.02 ± 0.04 | 14.7 vs 7.8 |
+
+The first search past one ply that pays, by 5 standard errors. The gain is in the fleet: with the rule's fleet only, playing every candidate out with the network's production gains nothing.
+
+What the search does (`turnSearch=3`, 20 seeds): 17% of searched movement steps pick a fleet other than the rule's (most often no ships: activating to produce in place), 7.5% of action choices change, and a re-scored candidate's score rises by 0.017 VP on average (never falls, since the rule's fleet is among those tried).
+
+Why this search works where looking ahead over other players' turns did not: the fleet is my own choice, made with full information about the position, and the alternatives are valued on the same dice. The network's value of a position already averages over what the others will do; it cannot average over what I will do in this action, since that is what the bot is choosing.

@@ -125,6 +125,14 @@ pub struct ScorerOptions {
     pub lookahead: Option<usize>,
     pub lookahead_top: usize,
     pub reply_k: usize,
+    /// Rust only (engine-rs/TRAINING.md, "Search within the turn";
+    /// `turnSearch=<candidates>`): with a learned model, the top this many
+    /// tactical candidates are valued with their movement searched (turn.rs),
+    /// and real play's movement step searches the same way. 0 is off.
+    pub turn_search: usize,
+    /// How many of the turn search's fleets to try, in order: `movement_for`'s,
+    /// `movement_all`'s, none, the nearest system's all (`turnFleets`, default 3).
+    pub turn_fleets: usize,
 }
 
 pub const DEFAULT_NETWORK: &str = "v4-td-large";
@@ -176,6 +184,8 @@ pub fn default_scorer() -> ScorerOptions {
         lookahead: None,
         lookahead_top: 4,
         reply_k: 2,
+        turn_search: 0,
+        turn_fleets: 3,
     }
 }
 
@@ -238,6 +248,7 @@ fn should_retreat(state: &GameState, id: PlayerId, key: SystemKey) -> bool {
 include!("without_log.rs");
 
 mod search;
+mod turn;
 
 /// A copy of the state to simulate on: reseeded dice, reshuffled decks, no log.
 pub fn reseeded(state: &GameState, salt: i32) -> GameState {
@@ -632,7 +643,12 @@ impl ScorerBot {
 
     fn tactical_step(&self, state: &GameState, id: PlayerId, simulated: bool) -> Option<GameAction> {
         match state.tactical.as_ref().unwrap().step {
-            TacticalStep::Movement => Some(movement_for(state, id, self.o.attack_odds)),
+            TacticalStep::Movement => {
+                let searched = (!simulated && self.o.turn_search > 0 && self.o.learned.is_some())
+                    .then(|| self.searched_movement(state, id))
+                    .flatten();
+                Some(searched.unwrap_or_else(|| movement_for(state, id, self.o.attack_odds)))
+            }
             TacticalStep::Bombardment => Some(GameAction::Bombard { targets: vec![] }),
             TacticalStep::Commit => Some(landing_for(state, id)),
             TacticalStep::Production => {
@@ -1172,6 +1188,9 @@ impl ScorerBot {
         for (action, mut ends) in pending {
             let own: Vec<f64> = scores.by_ref().take(ends.len()).collect();
             candidates.push(Candidate { action, score: mean_score(&own), end: Some(ends.swap_remove(0)) });
+        }
+        if self.o.turn_search > 0 && self.o.learned.is_some() {
+            self.search_turns(state, id, &mut candidates);
         }
         if self.o.follow_up > 0.0 {
             let mut leaders: Vec<usize> = (0..candidates.len()).filter(|&i| candidates[i].end.is_some()).collect();

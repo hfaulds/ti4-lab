@@ -650,6 +650,48 @@ pub fn movement_for(state: &GameState, id: PlayerId, min_odds: f64) -> GameActio
     GameAction::MoveShips { moves, cargo }
 }
 
+/// Every ship that can reach the activated system from the nearest
+/// `max_origins` systems moves there (within the fleet pool), carrying all
+/// the ground forces it can, then fighters: the all-in alternatives to
+/// `movement_for` for the scorer's turn search.
+pub fn movement_all(state: &GameState, id: PlayerId, max_origins: usize) -> GameAction {
+    let target = state.tactical.as_ref().unwrap().system;
+    let player = &state.players[&id];
+    let mut fleet_room = player.pools.fleet - non_fighter_ships(state, target, id).expect("system");
+    let mut moves = Vec::new();
+    let mut cargo = Vec::new();
+    for Origin { origin, movers } in origins_for(state, id, target).iter().take(max_origins) {
+        if fleet_room <= 0 {
+            break;
+        }
+        let mut ships = UnitCounts::new();
+        let mut capacity = 0;
+        for &kind in movers {
+            let each = unit_of(state, id, kind).and_then(|u| u.capacity).unwrap_or(0);
+            let mut count = count_of(origin.space.get(&id), kind);
+            while count > 0 && fleet_room > 0 {
+                *ships.entry(kind).or_insert(0) += 1;
+                capacity += each;
+                count -= 1;
+                fleet_room -= 1;
+            }
+        }
+        if ships.is_empty() {
+            continue;
+        }
+        moves.push(ShipMove { from: origin.key, ships, path: None, gravity_drive: None });
+        let (load, loaded) = load_cargo(state, id, origin, capacity, INF);
+        cargo.extend(load);
+        let fighters = (capacity - loaded).min(count_of(origin.space.get(&id), UnitType::Fighter));
+        if fighters > 0 {
+            let mut units = UnitCounts::new();
+            units.insert(UnitType::Fighter, fighters);
+            cargo.push(CargoPickup { system: origin.key, planet: None, units });
+        }
+    }
+    GameAction::MoveShips { moves, cargo }
+}
+
 pub fn landing_for(state: &GameState, id: PlayerId) -> GameAction {
     let key = state.tactical.as_ref().unwrap().system;
     let space = state.systems[&key].space.get(&id);

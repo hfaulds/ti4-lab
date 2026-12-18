@@ -762,6 +762,8 @@ The first search past one ply that pays, by 5 standard errors. The gain is in th
 
 A fourth fleet, every ship from the nearest system only (`turnFleets=4`), against the three, both `turnSearch=20`, 600 seeds from 9,740,000: −0.013 ± 0.021 wins per game, VP −0.01 ± 0.03. No gain; three stays the default.
 
+Wider target lists under the search (`targets=12,attacks=5` against the default 8 and 3, both `turnSearch=20`), 600 seeds from 9,750,000: −0.004 ± 0.024 wins per game, VP −0.00 ± 0.03, at 23.4 against 20.6 ms per decision. The default targets already hold the moves worth searching.
+
 What the search does (`turnSearch=3`, 20 seeds): 17% of searched movement steps pick a fleet other than the rule's (most often no ships: activating to produce in place), 7.5% of action choices change, and a re-scored candidate's score rises by 0.017 VP on average (never falls, since the rule's fleet is among those tried).
 
 Why this search works where looking ahead over other players' turns did not: the fleet is my own choice, made with full information about the position, and the alternatives are valued on the same dice. The network's value of a position already averages over what the others will do; it cannot average over what I will do in this action, since that is what the bot is choosing.

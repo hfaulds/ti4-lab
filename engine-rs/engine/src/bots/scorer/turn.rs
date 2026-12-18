@@ -138,6 +138,9 @@ impl ScorerBot {
                 self.to_movement(current, id)
             })
             .collect::<Option<Vec<_>>>()?;
+        if !self.o.turn_single && self.movement_options(starts.first()?, id).len() < 2 {
+            return None;
+        }
         self.best_movement(&starts, id).map(|(_, score, ends)| (score, ends))
     }
 

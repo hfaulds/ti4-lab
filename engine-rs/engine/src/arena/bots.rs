@@ -228,7 +228,7 @@ pub fn scorer_bot(name: &str) -> Option<ScorerBot> {
                     "turnFleets" => o.turn_fleets = value.max(1.0) as usize,
                     _ => unreachable!(),
                 }
-            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "moveHead" | "netOnly" | "planCosts" | "planResearch") {
+            } else if matches!(key, "retreat" | "vote" | "trade" | "tradeNet" | "tradeNotes" | "netCards" | "moveHead" | "netOnly" | "turnSingle" | "planCosts" | "planResearch") {
                 let on = value != 0.0;
                 match key {
                     "retreat" => options.retreat = on,
@@ -239,6 +239,7 @@ pub fn scorer_bot(name: &str) -> Option<ScorerBot> {
                     "netCards" => options.net_cards = on,
                     "moveHead" => options.move_head = on,
                     "netOnly" => options.net_only = on,
+                    "turnSingle" => options.turn_single = on,
                     "planCosts" => options.plan_costs = on,
                     _ => options.plan_research = on,
                 }

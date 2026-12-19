@@ -799,3 +799,7 @@ Self-play now records, for a sampled candidate, its fleets as a decision of thei
 ### The blend loop with the search in self-play (2026-12-19)
 
 Since the network alone does not yet beat the blend under the search, the overnight run went back to improving the value network inside the blend, now with the search in every game: `loop2.py --best bnet-002 --start-gen 7 --prefix bts --share 0.527 --win-discount 0.85 --dropout 0.1 --keep-ties --cands 0.5 --extra/--best-extra netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20 --selfplay-extra explorePicks=0.3 --teacher nC-008`, base nC-009–011, cards-001, bigd-035, bnet-005, bnet-006, tracked against `mvbn-003` with `netOnly=1` and the search. Self-play records fleet decisions too.
+
+Generation 7 (`bts-007`; 00:46 to 03:04; self-play 30 minutes, training 25, scale 18.3, vmse_result 0.1087): **accepted at 600 seeds against `bnet-002`, both with the search: +0.067 ± 0.027 wins per game, VP +0.09 ± 0.05.** At netShare 0.627 it ran to the cap at +0.024 ± 0.023 and was not kept there, so it plays at 0.527. Against `mvbn-003` alone with the search (150 seeds): +0.033 ± 0.056, VP +0.16 ± 0.10. The first network since `bnet-002` to pass a gate: games played with the search taught the value network something the blend uses.
+
+`mvf-002` alone against `bnet-002` (both with the search, from 9,840,000): +0.020 ± 0.026 wins per game, VP −0.03 ± 0.04, where `mvf-001` had +0.003 and `mvbn-003` −0.053 on the same seeds.

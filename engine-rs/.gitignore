@@ -2,7 +2,10 @@ target/
 traces/
 learn/.venv/
 learn/data/
-learn/models/
+# Models stay local, except the one the `best` preset plays (TRAINING.md, "The committed model").
+learn/models/*
+!learn/models/mvf-003.safetensors
+!learn/models/mvf-003.json
 learn/__pycache__/
 learn/logs/
 learn/loop.log

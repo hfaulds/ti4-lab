@@ -818,3 +818,9 @@ The best bots now, level with each other:
 - `scorer:learned=bts-007,netShare=0.527,learnedScale=18.30,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20` (the blend).
 
 What the night says: what improved the network was self-play with the search, not teaching the head the search's fleets. A head trained on top of the better value network, from games played with the search, caught up with the blend. The next step is `netloop.py` restarted from `mvf-003` / `bts-007` with the search in self-play and gates (`--extra ...,turnSearch=20`), 2-epoch heads, and bts-007–009 and nlf-001–003 in the windows; and the blend loop's gate made cheaper (generation 7 spent 75 minutes in gates) by capping the netShare step's gate at 400 seeds.
+
+### The committed model (2026-12-19)
+
+Models stay out of git (`learn/models/` is ignored), except one: the current best, committed so any checkout can play it. It is `mvf-003` (`.safetensors`, which the engine loads, and its `.json` record of how it was trained), and the arena's `best` preset plays it: `--bots best` is `scorer:learned=mvf-003,netShare=0.527,learnedScale=18.30,netOnly=1,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20`, the network alone with the turn search. It was adopted over the `bts-007` blend on an equal result (+0.015 ± 0.024 wins per game over 800 seeds) because the network as the only evaluator is the direction the project is going. `best` reproduces the explicit spec's games exactly (checked on seed 9,870,000). The plain `scorer` and the other presets are unchanged, so parity and the decision checks against the TypeScript are unaffected.
+
+When a new best is adopted: `git rm` the old model's two files, add the new one's, change the `!learn/models/...` lines in `.gitignore` and the `best` preset in `engine/src/arena/bots.rs`, and confirm `best` reproduces the new spec's games.

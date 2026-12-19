@@ -87,6 +87,13 @@ pub fn preset(name: &str) -> Option<String> {
     match name {
         "hand" => Some(hand()),
         "v4" => Some(format!("{},net=v4-td-large,netShare=0.5", hand())),
+        // Rust only: the strongest bot, the learned network alone with the
+        // turn search. Its model is the one committed in learn/models
+        // (TRAINING.md, "The committed model"); a new best replaces both.
+        "best" => Some(
+            "learned=mvf-003,netShare=0.527,learnedScale=18.30,netOnly=1,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20"
+                .to_string(),
+        ),
         _ => None,
     }
 }
@@ -133,7 +140,8 @@ const NUMERIC_OPTIONS: [&str; 25] = [
 ];
 
 /// A bot by name, as `botNamed`: "baseline", "passive", "scorer", a preset
-/// ("hand", "v4", optionally ":<settings>"), or "scorer:<key>=<value>,...".
+/// ("hand", "v4", Rust-only "best", optionally ":<settings>"), or
+/// "scorer:<key>=<value>,...".
 /// Rust only: `learned=<model>` (engine-rs/learn/models/<model>.safetensors)
 /// values positions with the learned network instead of `net`, blended by
 /// `netShare`, scaled by `learnedScale` (ScorerOptions::learned);

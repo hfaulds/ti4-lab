@@ -1,0 +1,283 @@
+{
+ "name": "mvf-003",
+ "arch": "value-net-v1 (ARCH.md)",
+ "schema_version": 1,
+ "dims": {
+  "f_sys": 123,
+  "f_pl": 164,
+  "f_obj": 109,
+  "f_g": 260,
+  "d": 128,
+  "rounds": 4,
+  "h1": 512,
+  "h2": 256,
+  "move_hidden": 64
+ },
+ "data": [
+  "learn/data/nC-009",
+  "learn/data/nC-010",
+  "learn/data/nC-011",
+  "learn/data/cards-001",
+  "learn/data/bigd-035",
+  "learn/data/bnet-005",
+  "learn/data/bnet-006",
+  "learn/data/bts-007"
+ ],
+ "target": "td",
+ "positions": 11073326,
+ "val_positions": 117514,
+ "epochs": 1,
+ "batch": 1024,
+ "lr": 0.0001,
+ "wd": 0.05,
+ "lam": 0.7,
+ "value_temp": 40.0,
+ "win_discount": 0.85,
+ "win_round": 6,
+ "teacher": "nC-008",
+ "teacher_weight": 0.5,
+ "dropout": 0.1,
+ "best": {
+  "loss": 0.0225475189248983,
+  "vmse": 0.01955196179567105,
+  "vmse_result": 0.10872518822244163,
+  "scorer_mse_result": 0.1094809232342204,
+  "vpmae": 1.3753758016095938,
+  "winner_acc": 0.4696291505692939,
+  "winner_acc_vp_leader": 0.3806780468710111,
+  "winner_acc_scorer": 0.4612726994230475,
+  "winner_acc_by_round": {
+   "1": {
+    "n": 15405,
+    "net": 0.3688,
+    "vp_leader": 0.1622,
+    "scorer": 0.3493
+   },
+   "2": {
+    "n": 13112,
+    "net": 0.3804,
+    "vp_leader": 0.1946,
+    "scorer": 0.3728
+   },
+   "3": {
+    "n": 15395,
+    "net": 0.406,
+    "vp_leader": 0.2904,
+    "scorer": 0.4031
+   },
+   "4": {
+    "n": 16624,
+    "net": 0.4463,
+    "vp_leader": 0.3787,
+    "scorer": 0.4531
+   },
+   "5": {
+    "n": 18325,
+    "net": 0.5215,
+    "vp_leader": 0.4658,
+    "scorer": 0.5209
+   },
+   "6": {
+    "n": 17533,
+    "net": 0.565,
+    "vp_leader": 0.5339,
+    "scorer": 0.5571
+   },
+   "7": {
+    "n": 13055,
+    "net": 0.5503,
+    "vp_leader": 0.5368,
+    "scorer": 0.5366
+   },
+   "8": {
+    "n": 6533,
+    "net": 0.5417,
+    "vp_leader": 0.5099,
+    "scorer": 0.5077
+   },
+   "9": {
+    "n": 1532,
+    "net": 0.4315,
+    "vp_leader": 0.4471,
+    "scorer": 0.3688
+   }
+  },
+  "epoch": 1,
+  "train_loss": 0.007848835563936039,
+  "epoch_s": 1362.6,
+  "pos_per_s": 7261,
+  "at": "epoch 1 end"
+ },
+ "history": [
+  {
+   "loss": 0.0225475189248983,
+   "vmse": 0.01955196179567105,
+   "vmse_result": 0.10872518822244163,
+   "scorer_mse_result": 0.1094809232342204,
+   "vpmae": 1.3753758016095938,
+   "winner_acc": 0.4696291505692939,
+   "winner_acc_vp_leader": 0.3806780468710111,
+   "winner_acc_scorer": 0.4612726994230475,
+   "winner_acc_by_round": {
+    "1": {
+     "n": 15405,
+     "net": 0.3688,
+     "vp_leader": 0.1622,
+     "scorer": 0.3493
+    },
+    "2": {
+     "n": 13112,
+     "net": 0.3804,
+     "vp_leader": 0.1946,
+     "scorer": 0.3728
+    },
+    "3": {
+     "n": 15395,
+     "net": 0.406,
+     "vp_leader": 0.2904,
+     "scorer": 0.4031
+    },
+    "4": {
+     "n": 16624,
+     "net": 0.4463,
+     "vp_leader": 0.3787,
+     "scorer": 0.4531
+    },
+    "5": {
+     "n": 18325,
+     "net": 0.5215,
+     "vp_leader": 0.4658,
+     "scorer": 0.5209
+    },
+    "6": {
+     "n": 17533,
+     "net": 0.565,
+     "vp_leader": 0.5339,
+     "scorer": 0.5571
+    },
+    "7": {
+     "n": 13055,
+     "net": 0.5503,
+     "vp_leader": 0.5368,
+     "scorer": 0.5366
+    },
+    "8": {
+     "n": 6533,
+     "net": 0.5417,
+     "vp_leader": 0.5099,
+     "scorer": 0.5077
+    },
+    "9": {
+     "n": 1532,
+     "net": 0.4315,
+     "vp_leader": 0.4471,
+     "scorer": 0.3688
+    }
+   },
+   "epoch": 1,
+   "train_loss": 0.007848835563936039,
+   "epoch_s": 1362.6,
+   "pos_per_s": 7261
+  }
+ ],
+ "init": "bts-007",
+ "move_data": [
+  "learn/data/bnet-004",
+  "learn/data/bnet-005",
+  "learn/data/bnet-006",
+  "learn/data/nlf-002",
+  "learn/data/nlf-003",
+  "learn/data/bts-007",
+  "learn/data/bts-008"
+ ],
+ "move_epochs": 1,
+ "move_rows": 1024,
+ "head_lr": 0.001,
+ "trunk_lr": 0.0001,
+ "tau": 0.1,
+ "beta": 0.05,
+ "value_weight": 1.0,
+ "td_weight": 0.0,
+ "td_scale": 17.9,
+ "td_mode": "mix",
+ "rescore": {
+  "share": 0.527,
+  "scale": 18.3,
+  "vp": 19.0
+ },
+ "anchor": {
+  "data": [
+   "learn/data/bnet-006",
+   "learn/data/nlf-003",
+   "learn/data/bts-007",
+   "learn/data/bts-008"
+  ],
+  "weight": 0.5,
+  "rows": 512
+ },
+ "head_from": "mvf-002",
+ "td": null,
+ "move_before": {
+  "loss": 0.05726294181037839,
+  "mse": 0.00621396630162986,
+  "ce": 1.0209794853873142,
+  "value_mse": 0.0,
+  "agree": 0.8008774517032886,
+  "regret": 0.011893802126184218,
+  "agree_value_only": 0.8545937177407462,
+  "regret_value_only": 0.009352055029819152,
+  "agree_evaluate_only": 0.6375165904733815,
+  "regret_evaluate_only": 0.04696656267580742,
+  "agree_network_now": 0.8546305854593718,
+  "regret_network_now": 0.009352055029819152,
+  "candidates": 4.694108538563634,
+  "decisions": 27124,
+  "anchor_mse": 1.3611067533493042,
+  "anchor_offset": 36.19962692260742
+ },
+ "move_best": {
+  "loss": 0.04783167562694294,
+  "mse": 0.0006740138618927352,
+  "ce": 0.9431532288947793,
+  "value_mse": 0.00013114919902748845,
+  "agree": 0.9445878189057662,
+  "regret": 0.0008901788369249655,
+  "agree_value_only": 0.8545937177407462,
+  "regret_value_only": 0.009352055021029204,
+  "agree_evaluate_only": 0.6374428550361304,
+  "regret_evaluate_only": 0.046972417098339145,
+  "agree_network_now": 0.8309615101017549,
+  "regret_network_now": 0.009782571446102745,
+  "candidates": 4.694108538563634,
+  "decisions": 27124,
+  "anchor_mse": 0.00932858046144247,
+  "anchor_offset": 48.990962982177734,
+  "epoch": 1,
+  "train_loss": 0.05471299652861084,
+  "epoch_s": 4340.7,
+  "at": "epoch 1 end"
+ },
+ "move_history": [
+  {
+   "loss": 0.04783167562694294,
+   "mse": 0.0006740138618927352,
+   "ce": 0.9431532288947793,
+   "value_mse": 0.00013114919902748845,
+   "agree": 0.9445878189057662,
+   "regret": 0.0008901788369249655,
+   "agree_value_only": 0.8545937177407462,
+   "regret_value_only": 0.009352055021029204,
+   "agree_evaluate_only": 0.6374428550361304,
+   "regret_evaluate_only": 0.046972417098339145,
+   "agree_network_now": 0.8309615101017549,
+   "regret_network_now": 0.009782571446102745,
+   "candidates": 4.694108538563634,
+   "decisions": 27124,
+   "anchor_mse": 0.00932858046144247,
+   "anchor_offset": 48.990962982177734,
+   "epoch": 1,
+   "train_loss": 0.05471299652861084,
+   "epoch_s": 4340.7
+  }
+ ]
+}

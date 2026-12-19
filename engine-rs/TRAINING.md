@@ -803,3 +803,18 @@ Since the network alone does not yet beat the blend under the search, the overni
 Generation 7 (`bts-007`; 00:46 to 03:04; self-play 30 minutes, training 25, scale 18.3, vmse_result 0.1087): **accepted at 600 seeds against `bnet-002`, both with the search: +0.067 ± 0.027 wins per game, VP +0.09 ± 0.05.** At netShare 0.627 it ran to the cap at +0.024 ± 0.023 and was not kept there, so it plays at 0.527. Against `mvbn-003` alone with the search (150 seeds): +0.033 ± 0.056, VP +0.16 ± 0.10. The first network since `bnet-002` to pass a gate: games played with the search taught the value network something the blend uses.
 
 `mvf-002` alone against `bnet-002` (both with the search, from 9,840,000): +0.020 ± 0.026 wins per game, VP −0.03 ± 0.04, where `mvf-001` had +0.003 and `mvbn-003` −0.053 on the same seeds.
+
+`mvf-002` from 9,850,000: −0.023 ± 0.027, VP −0.08 ± 0.04. **Pooled over 1,200 seeds: −0.002 ± 0.019 wins per game, VP −0.05 ± 0.03** (`mvf-001` −0.029, `mvbn-003` −0.028 on the same seeds): level with the blend on wins, a little behind on VP.
+
+**Confirming `bts-007`** on 600 fresh seeds from 9,860,000, against `bnet-002`, both with the search: +0.028 ± 0.027 wins per game, **VP +0.11 ± 0.05**. Ahead on both, so it stands.
+
+Generation 8 (vmse_result 0.1096, scale 21.4): rejected at 300 seeds against `bts-007`, −0.030 ± 0.040, VP −0.09 ± 0.07. Generation 9 (0.1104, scale 22.3): rejected at 100 seeds, −0.120 ± 0.059, VP −0.23 ± 0.14. The loop was stopped at 05:55, as generation 10 could not be trained and gated by 07:00 (its partial data removed). Generations took 80–138 minutes: self-play with the search 29–39 minutes, training 25–43, gates up to 75 (two of 600 and 800 seeds in generation 7).
+
+**A head on `bts-007`.** `mvf-003`: from `bts-007` with `mvf-002`'s head, 1 epoch, trunk lr 1e-4, rescored with `bts-007` (0.527 / 18.3), on the candidates of bnet-004–006, nlf-002–003 and bts-007–008 (the last two recorded with the search, fleet decisions included), anchored at 0.5 on bnet-006, nlf-003, bts-007–008. Agree 94.5%, regret 0.0009 VP. Alone (`netOnly=1`) against `bts-007` in the blend, both `turnSearch=20` with network cards and trades: from 9,870,000, +0.035 ± 0.033, VP +0.05 ± 0.05; from 9,880,000, −0.005 ± 0.035, VP +0.03 ± 0.06. **Pooled over 800 seeds: +0.015 ± 0.024 wins per game, VP +0.04 ± 0.04.** The first time the network alone is ahead of the current blend on both wins and VP, though well within noise: it is level with the blend, where every earlier head was behind it.
+
+The best bots now, level with each other:
+
+- `scorer:learned=mvf-003,netShare=0.527,learnedScale=18.30,netOnly=1,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20` (the network alone).
+- `scorer:learned=bts-007,netShare=0.527,learnedScale=18.30,netCards=1,tradeNet=1,tradeNotes=0,tradeMargin=0,turnSearch=20` (the blend).
+
+What the night says: what improved the network was self-play with the search, not teaching the head the search's fleets. A head trained on top of the better value network, from games played with the search, caught up with the blend. The next step is `netloop.py` restarted from `mvf-003` / `bts-007` with the search in self-play and gates (`--extra ...,turnSearch=20`), 2-epoch heads, and bts-007–009 and nlf-001–003 in the windows; and the blend loop's gate made cheaper (generation 7 spent 75 minutes in gates) by capping the netShare step's gate at 400 seeds.
